@@ -1,0 +1,226 @@
+import { Theme } from "../theme.slint";
+import { PosterCard, PosterCardData } from "poster_card.slint";
+
+export component CollectionDetailView inherits Rectangle {
+    in property <string> title: "";
+    in property <bool> smart: false;
+    in property <string> summary: "";
+    in property <string> rule-line: "";
+    in property <string> progress-text: "";
+    in property <string> up-next-title: "";
+    in property <string> up-next-key: "";
+    in property <bool> has-poster: false;
+    in property <image> poster;
+    in property <int> order-mode: 0; // 0: Collection, 1: Release, 2: A-Z
+    in-out property <bool> hide-watched: false;
+    in property <[PosterCardData]> items;
+
+    callback go-back();
+    callback open-item(string);
+    callback set-order(int);
+    callback toggle-hide-watched();
+    callback edit-filters();
+    callback edit-details();
+    callback change-poster();
+    callback refresh();
+
+    background: Theme.bg;
+
+    VerticalLayout {
+        padding: 20px;
+        spacing: 16px;
+
+        // Back + actions bar
+        HorizontalLayout {
+            alignment: space-between;
+            height: 34px;
+
+            Rectangle {
+                height: 30px;
+                border-radius: 6px;
+                background: Theme.panel;
+                border-width: 1px;
+                border-color: Theme.line-strong;
+                TouchArea { mouse-cursor: pointer; clicked => { root.go-back(); } }
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    Text { text: "← Back"; color: Theme.text; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                if root.smart: Rectangle {
+                    height: 30px;
+                    border-radius: 6px;
+                    background: Theme.warm;
+                    border-width: 1px;
+                    border-color: Theme.accent;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.edit-filters(); } }
+                    HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: "Edit filters"; color: Theme.accent; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+                }
+                for act[idx] in ["Edit details", "Change poster", "Refresh"]: Rectangle {
+                    height: 30px;
+                    border-radius: 6px;
+                    background: Theme.panel;
+                    border-width: 1px;
+                    border-color: Theme.line-strong;
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            if idx == 0 { root.edit-details(); }
+                            else if idx == 1 { root.change-poster(); }
+                            else { root.refresh(); }
+                        }
+                    }
+                    HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: act; color: Theme.text; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+                }
+            }
+        }
+
+        // Header card
+        Rectangle {
+            background: Theme.panel;
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: Theme.line;
+
+            HorizontalLayout {
+                padding: 16px;
+                spacing: 16px;
+
+                Rectangle {
+                    width: 88px;
+                    height: 130px;
+                    border-radius: 6px;
+                    background: Theme.file-tint;
+                    clip: true;
+                    if root.has-poster: Image { source: root.poster; width: 100%; height: 100%; image-fit: cover; }
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 6px;
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Text { text: root.title; color: Theme.text; font-family: Theme.heading; font-size: 20px; font-weight: 700; vertical-alignment: center; }
+                        if root.smart: Rectangle {
+                            height: 20px;
+                            y: 3px;
+                            border-radius: 4px;
+                            background: Theme.warm;
+                            border-width: 1px;
+                            border-color: Theme.accent;
+                            HorizontalLayout { padding-left: 8px; padding-right: 8px; Text { text: "SMART"; color: Theme.accent; font-size: 10px; font-weight: 700; vertical-alignment: center; } }
+                        }
+                    }
+
+                    if root.rule-line != "": Text {
+                        text: root.rule-line;
+                        color: Theme.accent;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+
+                    if root.summary != "": Text {
+                        text: root.summary;
+                        color: Theme.muted;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 14px;
+                        padding-top: 4px;
+                        Text { text: root.progress-text; color: Theme.text; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                        if root.up-next-title != "": TouchArea {
+                            width: un-txt.preferred-width;
+                            mouse-cursor: pointer;
+                            clicked => { root.open-item(root.up-next-key); }
+                            un-txt := Text {
+                                text: "Up next: " + root.up-next-title + " →";
+                                color: Theme.accent;
+                                font-size: 12px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Order & Hide watched controls
+        HorizontalLayout {
+            alignment: space-between;
+            height: 30px;
+
+            HorizontalLayout {
+                spacing: 6px;
+                Text { text: "Order:"; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+                for ord[idx] in ["Collection", "Release", "A–Z"]: Rectangle {
+                    height: 28px;
+                    border-radius: 14px;
+                    background: root.order-mode == idx ? Theme.warm : Theme.panel;
+                    border-width: 1px;
+                    border-color: root.order-mode == idx ? Theme.accent : Theme.line;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.set-order(idx); } }
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        Text { text: ord; color: root.order-mode == idx ? Theme.accent : Theme.text; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 28px;
+                border-radius: 14px;
+                background: root.hide-watched ? Theme.warm : Theme.panel;
+                border-width: 1px;
+                border-color: root.hide-watched ? Theme.accent : Theme.line;
+                TouchArea { mouse-cursor: pointer; clicked => { root.toggle-hide-watched(); } }
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    Text {
+                        text: "Hide watched";
+                        color: root.hide-watched ? Theme.accent : Theme.text;
+                        font-size: 12px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
+        // Items grid
+        Flickable {
+            vertical-stretch: 1;
+            content-height: ci-grid.preferred-height;
+
+            ci-grid := VerticalLayout {
+                spacing: 16px;
+                for row-idx in [0, 1, 2, 3, 4, 5, 6, 7]: HorizontalLayout {
+                    spacing: 14px;
+                    visible: row-idx * 6 < root.items.length;
+
+                    for col-idx in [0, 1, 2, 3, 4, 5]: PosterCard {
+                        horizontal-stretch: 1;
+                        preferred-width: 0;
+                        card-height: 205px;
+                        opacity: (row-idx * 6 + col-idx < root.items.length) ? 1.0 : 0.0;
+                        item: root.items[Math.min(row-idx * 6 + col-idx, Math.max(0, root.items.length - 1))];
+                        clicked(id) => {
+                            if row-idx * 6 + col-idx < root.items.length {
+                                root.open-item(id);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

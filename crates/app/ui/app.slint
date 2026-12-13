@@ -26,6 +26,13 @@ import { PosterCardData } from "library/poster_card.slint";
 import { LibrarySubBar, SectionChoice } from "library/subbar.slint";
 import { LibraryOverview } from "library/overview.slint";
 import { LetterBucket, LibraryBrowse } from "library/browse.slint";
+import { CollectionsGrid } from "library/collections.slint";
+import { CollectionDetailView } from "library/collection.slint";
+import { CastRow, ExtraRow, MovieDetailView } from "library/movie.slint";
+import { EpisodeRow, SeasonRow, ShowDetailView } from "library/show.slint";
+import { EditDetailsModal, TagChipRow } from "library/edit_details.slint";
+import { ArtworkDialog } from "library/poster_dialog.slint";
+import { SmartBuilderModal, SmartRuleRow } from "library/smart_builder.slint";
 
 export {
     SessionRow,
@@ -48,6 +55,12 @@ export {
     PosterCardData,
     SectionChoice,
     LetterBucket,
+    CastRow,
+    ExtraRow,
+    SeasonRow,
+    EpisodeRow,
+    TagChipRow,
+    SmartRuleRow,
 }
 
 component NavTab inherits Rectangle {
@@ -217,6 +230,102 @@ export component AppWindow inherits Window {
     in property <[LetterBucket]> br-letters;
     in property <[PosterCardData]> br-items;
 
+    // Library PR2-4: Collections, Movie/Show detail, Edit Details, Artwork, Smart Builder, Toast
+    in-out property <int> lib-detail-mode: 0; // 0: none, 1: movie, 2: show, 3: collection
+    in property <bool> col-loading: false;
+    in property <[PosterCardData]> col-grid;
+    in property <string> col-title: "";
+    in property <bool> col-smart: false;
+    in property <string> col-summary: "";
+    in property <string> col-rule-line: "";
+    in property <string> col-progress-text: "";
+    in property <string> col-up-next-title: "";
+    in property <string> col-up-next-key: "";
+    in property <bool> col-has-poster: false;
+    in property <image> col-poster;
+    in-out property <int> col-order-mode: 0;
+    in-out property <bool> col-hide-watched: false;
+    in property <[PosterCardData]> col-items;
+
+    in property <string> mv-title: "";
+    in property <string> mv-meta: "";
+    in property <string> mv-studio: "";
+    in property <string> mv-genres: "";
+    in property <string> mv-summary: "";
+    in property <bool> mv-is-watched: false;
+    in property <bool> mv-has-poster: false;
+    in property <image> mv-poster;
+    in property <[CastRow]> mv-cast;
+    in property <[ExtraRow]> mv-extras;
+    in property <string> mv-file-path: "—";
+    in property <string> mv-file-size: "—";
+    in property <string> mv-video-info: "—";
+    in property <string> mv-audio-info: "—";
+    in property <string> mv-added-at: "—";
+    in property <string> mv-last-viewed: "—";
+    in property <string> mv-view-count: "0";
+    in property <string> mv-guid: "—";
+
+    in property <string> sh-title: "";
+    in property <string> sh-meta: "";
+    in property <string> sh-studio: "";
+    in property <string> sh-genres: "";
+    in property <string> sh-summary: "";
+    in property <bool> sh-has-poster: false;
+    in property <image> sh-poster;
+    in property <[SeasonRow]> sh-seasons;
+    in property <[EpisodeRow]> sh-episodes;
+    in property <bool> sh-season-all-watched: false;
+    in property <[ExtraRow]> sh-extras;
+
+    in-out property <bool> ed-open: false;
+    in property <bool> ed-is-collection: false;
+    in-out property <string> ed-title: "";
+    in-out property <bool> ed-lock-title: false;
+    in-out property <string> ed-title-sort: "";
+    in-out property <bool> ed-lock-title-sort: false;
+    in-out property <string> ed-original-title: "";
+    in-out property <bool> ed-lock-original-title: false;
+    in-out property <string> ed-release-date: "";
+    in-out property <bool> ed-lock-release-date: false;
+    in-out property <string> ed-content-rating: "";
+    in-out property <bool> ed-lock-content-rating: false;
+    in-out property <string> ed-studio: "";
+    in-out property <bool> ed-lock-studio: false;
+    in-out property <string> ed-tagline: "";
+    in-out property <bool> ed-lock-tagline: false;
+    in-out property <string> ed-summary: "";
+    in-out property <bool> ed-lock-summary: false;
+    in-out property <int> ed-tag-group: 0;
+    in property <[TagChipRow]> ed-tags;
+    in-out property <bool> ed-tag-locked: false;
+    in-out property <string> ed-new-tag: "";
+    in property <[string]> ed-tag-suggestions;
+
+    in-out property <bool> art-open: false;
+    in-out property <bool> art-is-backdrop: false;
+    in property <[PosterOptionRow]> art-options;
+    in-out property <string> art-url-input: "";
+
+    in-out property <bool> sb-open: false;
+    in property <bool> sb-is-edit: false;
+    in-out property <string> sb-name: "";
+    in-out property <bool> sb-match-any: false;
+    in property <[SmartRuleRow]> sb-rules;
+    in property <[SmartRuleRow]> sb-group-rules;
+    in-out property <bool> sb-has-group: false;
+    in-out property <bool> sb-group-any: true;
+    in property <string> sb-sort-label: "Title";
+    in-out property <bool> sb-sort-desc: false;
+    in-out property <string> sb-limit-text: "";
+    in-out property <bool> sb-show-on-home: false;
+    in property <int> sb-preview-count: 0;
+    in property <[PosterCardData]> sb-preview-items;
+    in property <string> sb-unparseable-note: "";
+
+    in-out property <string> toast-text: "";
+    in property <bool> toast-error: false;
+
     // Settings state
     in-out property <string> set-plex-url: "http://192.168.1.100:32400";
     in-out property <string> set-plex-token: "";
@@ -298,6 +407,47 @@ export component AppWindow inherits Window {
     callback br-cycle-sort();
     callback br-select-letter(string);
     callback br-load-more();
+    callback col-open(string);
+    callback col-set-order(int);
+    callback col-toggle-hide-watched();
+    callback col-refresh();
+    callback det-go-back();
+    callback det-toggle-watched();
+    callback det-refresh-metadata();
+    callback det-fix-match();
+    callback det-scan-show();
+    callback det-select-season(int);
+    callback det-toggle-episode-watched(int);
+    callback det-toggle-season-watched();
+    callback ed-open-modal();
+    callback ed-save();
+    callback ed-select-tag-group(int);
+    callback ed-add-tag(string);
+    callback ed-remove-tag(string);
+    callback ed-toggle-tag-lock();
+    callback art-open-modal(bool);
+    callback art-switch-mode(bool);
+    callback art-pick(string);
+    callback art-upload-file();
+    callback art-apply-url(string);
+    callback sb-open-new();
+    callback sb-open-edit();
+    callback sb-toggle-match-any();
+    callback sb-add-rule();
+    callback sb-remove-rule(int);
+    callback sb-cycle-rule-field(int);
+    callback sb-cycle-rule-op(int);
+    callback sb-update-rule-value(int, string);
+    callback sb-add-group();
+    callback sb-toggle-group-any();
+    callback sb-add-group-rule();
+    callback sb-remove-group-rule(int);
+    callback sb-cycle-group-field(int);
+    callback sb-cycle-group-op(int);
+    callback sb-update-group-value(int, string);
+    callback sb-cycle-sort();
+    callback sb-toggle-desc();
+    callback sb-save();
 
     // Settings callbacks
     callback set-start-pin();
@@ -489,18 +639,96 @@ export component AppWindow inherits Window {
 
                 Rectangle { height: 1px; background: Theme.line; }
 
-                if root.lib-subtab == 2: Rectangle {
+                if root.lib-detail-mode == 1: MovieDetailView {
                     vertical-stretch: 1;
-                    Text {
-                        text: "Collections grid & detail pages — coming in PR 2";
-                        color: Theme.muted;
-                        font-size: 14px;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
+                    title: root.mv-title;
+                    meta: root.mv-meta;
+                    studio: root.mv-studio;
+                    genres: root.mv-genres;
+                    summary: root.mv-summary;
+                    is-watched: root.mv-is-watched;
+                    has-poster: root.mv-has-poster;
+                    poster: root.mv-poster;
+                    cast: root.mv-cast;
+                    extras: root.mv-extras;
+                    file-path: root.mv-file-path;
+                    file-size: root.mv-file-size;
+                    video-info: root.mv-video-info;
+                    audio-info: root.mv-audio-info;
+                    added-at: root.mv-added-at;
+                    last-viewed: root.mv-last-viewed;
+                    view-count: root.mv-view-count;
+                    guid: root.mv-guid;
+
+                    go-back => { root.det-go-back(); }
+                    edit-details => { root.ed-open-modal(); }
+                    fix-match => { root.det-fix-match(); }
+                    change-poster => { root.art-open-modal(false); }
+                    change-backdrop => { root.art-open-modal(true); }
+                    refresh-metadata => { root.det-refresh-metadata(); }
+                    toggle-watched => { root.det-toggle-watched(); }
                 }
 
-                if root.lib-subtab != 2 && root.lib-segment == 0: LibraryOverview {
+                if root.lib-detail-mode == 2: ShowDetailView {
+                    vertical-stretch: 1;
+                    title: root.sh-title;
+                    meta: root.sh-meta;
+                    studio: root.sh-studio;
+                    genres: root.sh-genres;
+                    summary: root.sh-summary;
+                    has-poster: root.sh-has-poster;
+                    poster: root.sh-poster;
+                    seasons: root.sh-seasons;
+                    episodes: root.sh-episodes;
+                    season-all-watched: root.sh-season-all-watched;
+                    extras: root.sh-extras;
+
+                    go-back => { root.det-go-back(); }
+                    edit-details => { root.ed-open-modal(); }
+                    fix-match => { root.det-fix-match(); }
+                    change-poster => { root.art-open-modal(false); }
+                    change-backdrop => { root.art-open-modal(true); }
+                    refresh-metadata => { root.det-refresh-metadata(); }
+                    scan-show-folder => { root.det-scan-show(); }
+                    select-season(i) => { root.det-select-season(i); }
+                    toggle-episode-watched(i) => { root.det-toggle-episode-watched(i); }
+                    toggle-season-watched => { root.det-toggle-season-watched(); }
+                }
+
+                if root.lib-detail-mode == 3: CollectionDetailView {
+                    vertical-stretch: 1;
+                    title: root.col-title;
+                    smart: root.col-smart;
+                    summary: root.col-summary;
+                    rule-line: root.col-rule-line;
+                    progress-text: root.col-progress-text;
+                    up-next-title: root.col-up-next-title;
+                    up-next-key: root.col-up-next-key;
+                    has-poster: root.col-has-poster;
+                    poster: root.col-poster;
+                    order-mode: root.col-order-mode;
+                    hide-watched <=> root.col-hide-watched;
+                    items: root.col-items;
+
+                    go-back => { root.det-go-back(); }
+                    open-item(id) => { root.lib-card-clicked(id); }
+                    set-order(m) => { root.col-set-order(m); }
+                    toggle-hide-watched => { root.col-toggle-hide-watched(); }
+                    edit-filters => { root.sb-open-edit(); }
+                    edit-details => { root.ed-open-modal(); }
+                    change-poster => { root.art-open-modal(false); }
+                    refresh => { root.col-refresh(); }
+                }
+
+                if root.lib-detail-mode == 0 && root.lib-subtab == 2: CollectionsGrid {
+                    vertical-stretch: 1;
+                    loading: root.col-loading;
+                    collections: root.col-grid;
+                    new-smart-collection => { root.sb-open-new(); }
+                    open-collection(id) => { root.col-open(id); }
+                }
+
+                if root.lib-detail-mode == 0 && root.lib-subtab != 2 && root.lib-segment == 0: LibraryOverview {
                     vertical-stretch: 1;
                     loading: root.ov-loading;
                     is-tv: root.ov-is-tv;
@@ -511,7 +739,7 @@ export component AppWindow inherits Window {
                     card-clicked(id) => { root.lib-card-clicked(id); }
                 }
 
-                if root.lib-subtab != 2 && root.lib-segment == 1: LibraryBrowse {
+                if root.lib-detail-mode == 0 && root.lib-subtab != 2 && root.lib-segment == 1: LibraryBrowse {
                     vertical-stretch: 1;
                     headline: root.br-headline;
                     subheadline: root.br-subheadline;
@@ -531,7 +759,7 @@ export component AppWindow inherits Window {
                     card-clicked(id) => { root.lib-card-clicked(id); }
                 }
 
-                if root.lib-subtab != 2 && root.lib-segment == 2: LibraryView {
+                if root.lib-detail-mode == 0 && root.lib-subtab != 2 && root.lib-segment == 2: LibraryView {
                     vertical-stretch: 1;
                     plex-configured: root.plex-configured;
                     sections: root.lib-sections;
@@ -662,6 +890,113 @@ export component AppWindow inherits Window {
         save(local, key, title, prefix) => {
             root.assign-open = false;
             root.gn-save-library-mapping(local, key, title, prefix);
+        }
+    }
+
+    EditDetailsModal {
+        width: 100%;
+        height: 100%;
+        open: root.ed-open;
+        is-collection: root.ed-is-collection;
+        ed-title <=> root.ed-title;
+        lock-title <=> root.ed-lock-title;
+        ed-title-sort <=> root.ed-title-sort;
+        lock-title-sort <=> root.ed-lock-title-sort;
+        ed-original-title <=> root.ed-original-title;
+        lock-original-title <=> root.ed-lock-original-title;
+        ed-release-date <=> root.ed-release-date;
+        lock-release-date <=> root.ed-lock-release-date;
+        ed-content-rating <=> root.ed-content-rating;
+        lock-content-rating <=> root.ed-lock-content-rating;
+        ed-studio <=> root.ed-studio;
+        lock-studio <=> root.ed-lock-studio;
+        ed-tagline <=> root.ed-tagline;
+        lock-tagline <=> root.ed-lock-tagline;
+        ed-summary <=> root.ed-summary;
+        lock-summary <=> root.ed-lock-summary;
+        active-tag-group <=> root.ed-tag-group;
+        current-tags: root.ed-tags;
+        current-tag-locked <=> root.ed-tag-locked;
+        new-tag-text <=> root.ed-new-tag;
+        tag-suggestions: root.ed-tag-suggestions;
+        close => { root.ed-open = false; }
+        save => { root.ed-save(); }
+        select-tag-group(g) => { root.ed-select-tag-group(g); }
+        add-tag(t) => { root.ed-add-tag(t); }
+        remove-tag(t) => { root.ed-remove-tag(t); }
+        toggle-tag-lock => { root.ed-toggle-tag-lock(); }
+    }
+
+    ArtworkDialog {
+        width: 100%;
+        height: 100%;
+        open: root.art-open;
+        is-backdrop <=> root.art-is-backdrop;
+        options: root.art-options;
+        url-input <=> root.art-url-input;
+        close => { root.art-open = false; }
+        switch-mode(b) => { root.art-switch-mode(b); }
+        pick(k) => { root.art-pick(k); }
+        upload-file => { root.art-upload-file(); }
+        apply-url(u) => { root.art-apply-url(u); }
+    }
+
+    SmartBuilderModal {
+        width: 100%;
+        height: 100%;
+        open: root.sb-open;
+        is-edit: root.sb-is-edit;
+        col-name <=> root.sb-name;
+        match-any <=> root.sb-match-any;
+        rules: root.sb-rules;
+        group-rules: root.sb-group-rules;
+        has-group <=> root.sb-has-group;
+        group-any <=> root.sb-group-any;
+        sort-label: root.sb-sort-label;
+        sort-desc <=> root.sb-sort-desc;
+        limit-text <=> root.sb-limit-text;
+        show-on-home <=> root.sb-show-on-home;
+        preview-count: root.sb-preview-count;
+        preview-items: root.sb-preview-items;
+        unparseable-note: root.sb-unparseable-note;
+        close => { root.sb-open = false; }
+        toggle-match-any => { root.sb-toggle-match-any(); }
+        add-rule => { root.sb-add-rule(); }
+        remove-rule(i) => { root.sb-remove-rule(i); }
+        cycle-rule-field(i) => { root.sb-cycle-rule-field(i); }
+        cycle-rule-op(i) => { root.sb-cycle-rule-op(i); }
+        update-rule-value(i, v) => { root.sb-update-rule-value(i, v); }
+        add-group => { root.sb-add-group(); }
+        toggle-group-any => { root.sb-toggle-group-any(); }
+        add-group-rule => { root.sb-add-group-rule(); }
+        remove-group-rule(i) => { root.sb-remove-group-rule(i); }
+        cycle-group-field(i) => { root.sb-cycle-group-field(i); }
+        cycle-group-op(i) => { root.sb-cycle-group-op(i); }
+        update-group-value(i, v) => { root.sb-update-group-value(i, v); }
+        cycle-sort => { root.sb-cycle-sort(); }
+        toggle-desc => { root.sb-toggle-desc(); }
+        save => { root.sb-save(); }
+    }
+
+    if root.toast-text != "": Rectangle {
+        x: parent.width - self.width - 24px;
+        y: parent.height - self.height - 24px;
+        width: toast-lbl.preferred-width + 32px;
+        height: 40px;
+        border-radius: 8px;
+        background: root.toast-error ? #4a1c1c : #163326;
+        border-width: 1px;
+        border-color: root.toast-error ? Theme.danger : Theme.ok;
+
+        TouchArea { clicked => { root.toast-text = ""; } }
+
+        toast-lbl := Text {
+            text: root.toast-text;
+            color: root.toast-error ? Theme.danger : Theme.ok;
+            font-size: 12px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
         }
     }
 }

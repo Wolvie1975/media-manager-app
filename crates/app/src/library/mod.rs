@@ -1,14 +1,23 @@
 pub mod browse;
+pub mod collections;
+pub mod detail;
+pub mod edit;
 pub mod overview;
+pub mod smart;
 
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
 use browse::BrowseState;
+use collections::CollectionsState;
+use detail::{DetailState, open_item_detail, show_toast};
+use edit::EditState;
 use hub_core::HubConfig;
-use plex::{LibrarySort, MediaItem, PlexClient, Section};
+use plex::{FilterField, FilterGroup, FilterOp, FilterRule, LibrarySort, MatchMode, MediaItem, PlexClient, Section};
 use slint::{ComponentHandle, ModelRc, VecModel, Weak};
+use smart::SmartBuilderState;
 use tokio::runtime::Runtime;
+use tracing::info;
 
 use crate::{
     ActivityRow, AppWindow, LibraryItemRow, LibrarySectionRow, MatchOptionRow, PosterOptionRow, SectionChoice, format,
@@ -31,6 +40,12 @@ pub struct LibraryController {
     pub filtered_section_indices: Vec<usize>,
     pub selected_filtered_idx: usize,
     pub browse: BrowseState,
+
+    // PR 2-4: Collections, Detail, Edit, Smart Builder
+    pub collections: CollectionsState,
+    pub detail: DetailState,
+    pub edit: EditState,
+    pub smart: SmartBuilderState,
 }
 
 impl LibraryController {
@@ -56,6 +71,10 @@ impl LibraryController {
             filtered_section_indices: Vec::new(),
             selected_filtered_idx: 0,
             browse: BrowseState::default(),
+            collections: CollectionsState::default(),
+            detail: DetailState::default(),
+            edit: EditState::default(),
+            smart: SmartBuilderState::default(),
         }
     }
 
@@ -137,6 +156,9 @@ impl LibraryController {
 
     pub fn load_active_view(&mut self, app: &AppWindow, ui_weak: Weak<AppWindow>) {
         if self.subtab == 2 {
+            if let (Some(client), Some(sec)) = (self.client(), self.active_section().cloned()) {
+                collections::load_collections(&self.runtime, client, sec.key, app, ui_weak);
+            }
             return;
         }
         match self.segment {
@@ -198,6 +220,227 @@ impl LibraryController {
             let _ = cfg.save();
         }
         self.load_active_view(app, ui_weak);
+    }
+
+    pub fn open_collection_by_id(&self, id: &str, app: &AppWindow, ui_weak: Weak<AppWindow>) {
+        if let (Some(client), Some(col)) = (
+            self.client(),
+            self.collections.collections.iter().find(|c| c.rating_key == id).cloned(),
+        ) {
+            collections::open_collection(&self.runtime, client, col, app, ui_weak);
+        }
+    }
+
+    pub fn refresh_active_collection(&self, app: &AppWindow, ui_weak: Weak<AppWindow>) {
+        if let (Some(client), Some(col)) = (self.client(), self.collections.active_collection.clone()) {
+            collections::open_collection(&self.runtime, client, col, app, ui_weak);
+        }
+    }
+
+    pub fn schedule_smart_preview(&mut self, ui_weak: Weak<AppWindow>) {
+        self.smart.preview_seq = self.smart.preview_seq.wrapping_add(1);
+        if let Some(client) = self.client() {
+            smart::run_debounced_preview(
+                &self.runtime,
+                client,
+                self.smart.section_key.clone(),
+                self.smart.filter.clone(),
+                self.smart.preview_seq,
+                ui_weak,
+            );
+        }
+    }
+
+    pub fn det_toggle_watched(&self, _app: &AppWindow, ui_weak: Weak<AppWindow>) {
+        let (Some(client), Some(item)) = (self.client(), self.detail.active_item.clone()) else {
+            return;
+        };
+        let next = item.extra.view_count.unwrap_or(0) == 0;
+        let rt = self.runtime.clone();
+        let id = item.id.clone();
+        self.runtime.spawn(async move {
+            info!(%id, next, "toggling watched state");
+            let res = client.scrobble(&id, next).await;
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(app) = ui_weak.upgrade() {
+                    match res {
+                        Ok(()) => {
+                            show_toast(
+                                &rt,
+                                &app,
+                                app.as_weak(),
+                                if next { "Marked watched" } else { "Marked unwatched" },
+                                false,
+                            );
+                            open_item_detail(&rt, client, id, app.as_weak());
+                        }
+                        Err(e) => show_toast(&rt, &app, app.as_weak(), &e.to_string(), true),
+                    }
+                }
+            });
+        });
+    }
+
+    pub fn det_refresh_metadata(&self, _app: &AppWindow, ui_weak: Weak<AppWindow>) {
+        let (Some(client), Some(item)) = (self.client(), self.detail.active_item.clone()) else {
+            return;
+        };
+        let rt = self.runtime.clone();
+        let id = item.id.clone();
+        self.runtime.spawn(async move {
+            info!(%id, "refreshing metadata");
+            let res = client.admin().refresh_item(&id).await;
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(app) = ui_weak.upgrade() {
+                    match res {
+                        Ok(()) => {
+                            show_toast(&rt, &app, app.as_weak(), "Metadata refresh started", false);
+                            open_item_detail(&rt, client, id, app.as_weak());
+                        }
+                        Err(e) => show_toast(&rt, &app, app.as_weak(), &e.to_string(), true),
+                    }
+                }
+            });
+        });
+    }
+
+    pub fn det_scan_show(&self, app: &AppWindow, ui_weak: Weak<AppWindow>) {
+        let (Some(client), Some(item), Some(sec)) = (
+            self.client(),
+            self.detail.active_item.clone(),
+            self.active_section().cloned(),
+        ) else {
+            return;
+        };
+        let Some(path) = item.extra.locations.first().cloned() else {
+            show_toast(&self.runtime, app, ui_weak, "Show folder path not available from Plex", true);
+            return;
+        };
+        let rt = self.runtime.clone();
+        self.runtime.spawn(async move {
+            info!(section = %sec.key, %path, "scanning show folder");
+            let res = client.admin().scan_path(&sec.key, &path).await;
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(app) = ui_weak.upgrade() {
+                    match res {
+                        Ok(()) => show_toast(&rt, &app, app.as_weak(), "Show folder scan started", false),
+                        Err(e) => show_toast(&rt, &app, app.as_weak(), &e.to_string(), true),
+                    }
+                }
+            });
+        });
+    }
+
+    pub fn det_fix_match(&self, app: &AppWindow, ui_weak: Weak<AppWindow>) {
+        let Some(item) = self.detail.active_item.clone() else {
+            return;
+        };
+        let title = item.title.clone();
+        let year = item.extra.year.map(|y| y.to_string()).unwrap_or_default();
+        app.set_fix_match_title(title.clone().into());
+        app.set_fix_match_year(year.clone().into());
+        app.set_fix_match_candidates(ModelRc::new(VecModel::from(Vec::<MatchOptionRow>::new())));
+        app.set_fix_match_open(true);
+
+        if let Some(client) = self.client() {
+            let year_num = year.trim().parse::<u32>().ok();
+            let id = item.id.clone();
+            self.runtime.spawn(async move {
+                let candidates = client.admin().matches(&id, Some(&title), year_num).await.unwrap_or_default();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = ui_weak.upgrade() {
+                        let rows: Vec<MatchOptionRow> = candidates
+                            .into_iter()
+                            .map(|c| MatchOptionRow {
+                                guid: c.guid.into(),
+                                name: c.name.into(),
+                                year: c.year.map(|y| y.to_string()).unwrap_or_default().into(),
+                                score: c.score.map(|s| format!("{s}%")).unwrap_or_default().into(),
+                                summary: c.summary.unwrap_or_default().into(),
+                            })
+                            .collect();
+                        app.set_fix_match_candidates(ModelRc::new(VecModel::from(rows)));
+                    }
+                });
+            });
+        }
+    }
+
+    pub fn set_smart_rule_field(&mut self, is_group: bool, idx: usize, app: &AppWindow, ui_weak: Weak<AppWindow>) {
+        let rules = if is_group {
+            self.smart.filter.nested.as_mut().map(|g| &mut g.rules)
+        } else {
+            Some(&mut self.smart.filter.rules)
+        };
+        if let Some(list) = rules
+            && let Some(r) = list.get_mut(idx)
+        {
+            r.field = smart::cycle_field(r.field);
+        }
+        smart::sync_builder_ui(&self.smart, app);
+        self.schedule_smart_preview(ui_weak);
+    }
+
+    pub fn set_smart_rule_op(&mut self, is_group: bool, idx: usize, app: &AppWindow, ui_weak: Weak<AppWindow>) {
+        let rules = if is_group {
+            self.smart.filter.nested.as_mut().map(|g| &mut g.rules)
+        } else {
+            Some(&mut self.smart.filter.rules)
+        };
+        if let Some(list) = rules
+            && let Some(r) = list.get_mut(idx)
+        {
+            r.op = smart::cycle_op(r.op);
+        }
+        smart::sync_builder_ui(&self.smart, app);
+        self.schedule_smart_preview(ui_weak);
+    }
+
+    pub fn update_smart_rule_value(&mut self, is_group: bool, idx: usize, val: String, ui_weak: Weak<AppWindow>) {
+        let rules = if is_group {
+            self.smart.filter.nested.as_mut().map(|g| &mut g.rules)
+        } else {
+            Some(&mut self.smart.filter.rules)
+        };
+        if let Some(list) = rules
+            && let Some(r) = list.get_mut(idx)
+        {
+            r.value = val;
+        }
+        self.schedule_smart_preview(ui_weak);
+    }
+
+    pub fn add_smart_rule(&mut self, is_group: bool, app: &AppWindow, ui_weak: Weak<AppWindow>) {
+        let rule = FilterRule {
+            field: FilterField::Title,
+            op: FilterOp::Contains,
+            value: String::new(),
+        };
+        if is_group {
+            let grp = self.smart.filter.nested.get_or_insert_with(|| FilterGroup {
+                mode: MatchMode::Any,
+                rules: Vec::new(),
+            });
+            grp.rules.push(rule);
+        } else {
+            self.smart.filter.rules.push(rule);
+        }
+        smart::sync_builder_ui(&self.smart, app);
+        self.schedule_smart_preview(ui_weak);
+    }
+
+    pub fn remove_smart_rule(&mut self, is_group: bool, idx: usize, app: &AppWindow, ui_weak: Weak<AppWindow>) {
+        if is_group {
+            if let Some(grp) = &mut self.smart.filter.nested
+                && idx < grp.rules.len()
+            {
+                grp.rules.remove(idx);
+            }
+        } else if idx < self.smart.filter.rules.len() {
+            self.smart.filter.rules.remove(idx);
+        }
+        smart::sync_builder_ui(&self.smart, app);
+        self.schedule_smart_preview(ui_weak);
     }
 
     pub fn browse_shuffle(&mut self, app: &AppWindow, ui_weak: Weak<AppWindow>) {

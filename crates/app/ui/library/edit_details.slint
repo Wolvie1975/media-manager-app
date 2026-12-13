@@ -1,0 +1,266 @@
+import { Theme } from "../theme.slint";
+
+export struct TagChipRow {
+    tag: string,
+}
+
+export component EditDetailsModal inherits Rectangle {
+    in property <bool> open: false;
+    in property <bool> is-collection: false;
+    in-out property <string> ed-title: "";
+    in-out property <bool> lock-title: false;
+    in-out property <string> ed-title-sort: "";
+    in-out property <bool> lock-title-sort: false;
+    in-out property <string> ed-original-title: "";
+    in-out property <bool> lock-original-title: false;
+    in-out property <string> ed-release-date: "";
+    in-out property <bool> lock-release-date: false;
+    in-out property <string> ed-content-rating: "";
+    in-out property <bool> lock-content-rating: false;
+    in-out property <string> ed-studio: "";
+    in-out property <bool> lock-studio: false;
+    in-out property <string> ed-tagline: "";
+    in-out property <bool> lock-tagline: false;
+    in-out property <string> ed-summary: "";
+    in-out property <bool> lock-summary: false;
+
+    // Tag groups: 0=Genres, 1=Labels, 2=Collections, 3=Moods
+    in-out property <int> active-tag-group: 0;
+    in property <[TagChipRow]> current-tags;
+    in-out property <bool> current-tag-locked: false;
+    in-out property <string> new-tag-text: "";
+    in property <[string]> tag-suggestions;
+
+    callback close();
+    callback save();
+    callback select-tag-group(int);
+    callback add-tag(string);
+    callback remove-tag(string);
+    callback toggle-tag-lock();
+
+    visible: open;
+    background: #00000099;
+    TouchArea { clicked => { root.close(); } }
+
+    Rectangle {
+        width: 720px;
+        height: 620px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Theme.panel;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Theme.line-strong;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text { text: "Edit Details"; color: Theme.text; font-family: Theme.heading; font-size: 16px; font-weight: 700; }
+                Text { text: "Edited fields lock automatically"; color: Theme.muted; font-size: 11px; vertical-alignment: center; }
+            }
+
+            Flickable {
+                vertical-stretch: 1;
+                content-height: ed-col.preferred-height;
+
+                ed-col := VerticalLayout {
+                    spacing: 10px;
+
+                    // Title
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { width: 110px; text: "Title"; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+                        Rectangle {
+                            horizontal-stretch: 1; height: 32px; background: Theme.bg; border-radius: 6px; border-width: 1px; border-color: Theme.line-strong;
+                            HorizontalLayout { padding-left: 10px; padding-right: 10px; TextInput { text <=> root.ed-title; color: Theme.text; font-size: 12px; vertical-alignment: center; edited => { root.lock-title = true; } } }
+                        }
+                        Rectangle {
+                            width: 70px; height: 32px; border-radius: 6px; background: root.lock-title ? Theme.warm : Theme.bg; border-width: 1px; border-color: root.lock-title ? Theme.accent : Theme.line;
+                            TouchArea { mouse-cursor: pointer; clicked => { root.lock-title = !root.lock-title; } }
+                            Text { text: root.lock-title ? "LOCKED" : "Lock"; color: root.lock-title ? Theme.accent : Theme.muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                    }
+
+                    // Sort title
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { width: 110px; text: "Sort title"; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+                        Rectangle {
+                            horizontal-stretch: 1; height: 32px; background: Theme.bg; border-radius: 6px; border-width: 1px; border-color: Theme.line-strong;
+                            HorizontalLayout { padding-left: 10px; padding-right: 10px; TextInput { text <=> root.ed-title-sort; color: Theme.text; font-size: 12px; vertical-alignment: center; edited => { root.lock-title-sort = true; } } }
+                        }
+                        Rectangle {
+                            width: 70px; height: 32px; border-radius: 6px; background: root.lock-title-sort ? Theme.warm : Theme.bg; border-width: 1px; border-color: root.lock-title-sort ? Theme.accent : Theme.line;
+                            TouchArea { mouse-cursor: pointer; clicked => { root.lock-title-sort = !root.lock-title-sort; } }
+                            Text { text: root.lock-title-sort ? "LOCKED" : "Lock"; color: root.lock-title-sort ? Theme.accent : Theme.muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                    }
+
+                    if !root.is-collection: HorizontalLayout {
+                        spacing: 8px;
+                        Text { width: 110px; text: "Original title"; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+                        Rectangle {
+                            horizontal-stretch: 1; height: 32px; background: Theme.bg; border-radius: 6px; border-width: 1px; border-color: Theme.line-strong;
+                            HorizontalLayout { padding-left: 10px; padding-right: 10px; TextInput { text <=> root.ed-original-title; color: Theme.text; font-size: 12px; vertical-alignment: center; edited => { root.lock-original-title = true; } } }
+                        }
+                        Rectangle {
+                            width: 70px; height: 32px; border-radius: 6px; background: root.lock-original-title ? Theme.warm : Theme.bg; border-width: 1px; border-color: root.lock-original-title ? Theme.accent : Theme.line;
+                            TouchArea { mouse-cursor: pointer; clicked => { root.lock-original-title = !root.lock-original-title; } }
+                            Text { text: root.lock-original-title ? "LOCKED" : "Lock"; color: root.lock-original-title ? Theme.accent : Theme.muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                    }
+
+                    if !root.is-collection: HorizontalLayout {
+                        spacing: 8px;
+                        Text { width: 110px; text: "Release date"; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+                        Rectangle {
+                            horizontal-stretch: 1; height: 32px; background: Theme.bg; border-radius: 6px; border-width: 1px; border-color: Theme.line-strong;
+                            HorizontalLayout { padding-left: 10px; padding-right: 10px; TextInput { text <=> root.ed-release-date; color: Theme.text; font-family: Theme.mono; font-size: 12px; vertical-alignment: center; edited => { root.lock-release-date = true; } } }
+                        }
+                        Rectangle {
+                            width: 70px; height: 32px; border-radius: 6px; background: root.lock-release-date ? Theme.warm : Theme.bg; border-width: 1px; border-color: root.lock-release-date ? Theme.accent : Theme.line;
+                            TouchArea { mouse-cursor: pointer; clicked => { root.lock-release-date = !root.lock-release-date; } }
+                            Text { text: root.lock-release-date ? "LOCKED" : "Lock"; color: root.lock-release-date ? Theme.accent : Theme.muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { width: 110px; text: "Content rating"; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+                        Rectangle {
+                            horizontal-stretch: 1; height: 32px; background: Theme.bg; border-radius: 6px; border-width: 1px; border-color: Theme.line-strong;
+                            HorizontalLayout { padding-left: 10px; padding-right: 10px; TextInput { text <=> root.ed-content-rating; color: Theme.text; font-size: 12px; vertical-alignment: center; edited => { root.lock-content-rating = true; } } }
+                        }
+                        Rectangle {
+                            width: 70px; height: 32px; border-radius: 6px; background: root.lock-content-rating ? Theme.warm : Theme.bg; border-width: 1px; border-color: root.lock-content-rating ? Theme.accent : Theme.line;
+                            TouchArea { mouse-cursor: pointer; clicked => { root.lock-content-rating = !root.lock-content-rating; } }
+                            Text { text: root.lock-content-rating ? "LOCKED" : "Lock"; color: root.lock-content-rating ? Theme.accent : Theme.muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                    }
+
+                    if !root.is-collection: HorizontalLayout {
+                        spacing: 8px;
+                        Text { width: 110px; text: "Studio"; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+                        Rectangle {
+                            horizontal-stretch: 1; height: 32px; background: Theme.bg; border-radius: 6px; border-width: 1px; border-color: Theme.line-strong;
+                            HorizontalLayout { padding-left: 10px; padding-right: 10px; TextInput { text <=> root.ed-studio; color: Theme.text; font-size: 12px; vertical-alignment: center; edited => { root.lock-studio = true; } } }
+                        }
+                        Rectangle {
+                            width: 70px; height: 32px; border-radius: 6px; background: root.lock-studio ? Theme.warm : Theme.bg; border-width: 1px; border-color: root.lock-studio ? Theme.accent : Theme.line;
+                            TouchArea { mouse-cursor: pointer; clicked => { root.lock-studio = !root.lock-studio; } }
+                            Text { text: root.lock-studio ? "LOCKED" : "Lock"; color: root.lock-studio ? Theme.accent : Theme.muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                    }
+
+                    if !root.is-collection: HorizontalLayout {
+                        spacing: 8px;
+                        Text { width: 110px; text: "Tagline"; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+                        Rectangle {
+                            horizontal-stretch: 1; height: 32px; background: Theme.bg; border-radius: 6px; border-width: 1px; border-color: Theme.line-strong;
+                            HorizontalLayout { padding-left: 10px; padding-right: 10px; TextInput { text <=> root.ed-tagline; color: Theme.text; font-size: 12px; vertical-alignment: center; edited => { root.lock-tagline = true; } } }
+                        }
+                        Rectangle {
+                            width: 70px; height: 32px; border-radius: 6px; background: root.lock-tagline ? Theme.warm : Theme.bg; border-width: 1px; border-color: root.lock-tagline ? Theme.accent : Theme.line;
+                            TouchArea { mouse-cursor: pointer; clicked => { root.lock-tagline = !root.lock-tagline; } }
+                            Text { text: root.lock-tagline ? "LOCKED" : "Lock"; color: root.lock-tagline ? Theme.accent : Theme.muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                    }
+
+                    // Summary
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { width: 110px; text: "Summary"; color: Theme.muted; font-size: 12px; vertical-alignment: top; }
+                        Rectangle {
+                            horizontal-stretch: 1; height: 64px; background: Theme.bg; border-radius: 6px; border-width: 1px; border-color: Theme.line-strong;
+                            HorizontalLayout { padding: 8px; TextInput { text <=> root.ed-summary; color: Theme.text; font-size: 12px; wrap: word-wrap; edited => { root.lock-summary = true; } } }
+                        }
+                        Rectangle {
+                            width: 70px; height: 32px; border-radius: 6px; background: root.lock-summary ? Theme.warm : Theme.bg; border-width: 1px; border-color: root.lock-summary ? Theme.accent : Theme.line;
+                            TouchArea { mouse-cursor: pointer; clicked => { root.lock-summary = !root.lock-summary; } }
+                            Text { text: root.lock-summary ? "LOCKED" : "Lock"; color: root.lock-summary ? Theme.accent : Theme.muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                    }
+
+                    // Tag editor (movies & shows)
+                    if !root.is-collection: VerticalLayout {
+                        padding-top: 8px;
+                        spacing: 8px;
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: space-between;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                for grp[gidx] in ["Genres", "Labels", "Collections", "Moods"]: Rectangle {
+                                    height: 28px; border-radius: 6px;
+                                    background: root.active-tag-group == gidx ? Theme.warm : Theme.bg;
+                                    border-width: 1px; border-color: root.active-tag-group == gidx ? Theme.accent : Theme.line;
+                                    TouchArea { mouse-cursor: pointer; clicked => { root.select-tag-group(gidx); } }
+                                    HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: grp; color: root.active-tag-group == gidx ? Theme.accent : Theme.text; font-size: 11px; font-weight: 600; vertical-alignment: center; } }
+                                }
+                            }
+                            Rectangle {
+                                width: 70px; height: 28px; border-radius: 6px;
+                                background: root.current-tag-locked ? Theme.warm : Theme.bg;
+                                border-width: 1px; border-color: root.current-tag-locked ? Theme.accent : Theme.line;
+                                TouchArea { mouse-cursor: pointer; clicked => { root.toggle-tag-lock(); } }
+                                Text { text: root.current-tag-locked ? "LOCKED" : "Lock"; color: root.current-tag-locked ? Theme.accent : Theme.muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            for chip in root.current-tags: Rectangle {
+                                height: 26px; border-radius: 13px; background: Theme.track;
+                                TouchArea { mouse-cursor: pointer; clicked => { root.remove-tag(chip.tag); } }
+                                HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: chip.tag + " ×"; color: Theme.text; font-size: 11px; vertical-alignment: center; } }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Rectangle {
+                                horizontal-stretch: 1; height: 32px; background: Theme.bg; border-radius: 6px; border-width: 1px; border-color: Theme.line-strong;
+                                HorizontalLayout { padding-left: 10px; padding-right: 10px; TextInput { text <=> root.new-tag-text; color: Theme.text; font-size: 12px; vertical-alignment: center; accepted => { root.add-tag(self.text); } } }
+                            }
+                            Rectangle {
+                                height: 32px; border-radius: 6px; background: Theme.bg; border-width: 1px; border-color: Theme.line-strong;
+                                TouchArea { mouse-cursor: pointer; clicked => { root.add-tag(root.new-tag-text); } }
+                                HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: "Add tag"; color: Theme.text; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+                            }
+                        }
+
+                        if root.tag-suggestions.length > 0: HorizontalLayout {
+                            spacing: 6px;
+                            for sug in root.tag-suggestions: Rectangle {
+                                height: 22px; border-radius: 4px; background: Theme.bg; border-width: 1px; border-color: Theme.line;
+                                TouchArea { mouse-cursor: pointer; clicked => { root.add-tag(sug); } }
+                                HorizontalLayout { padding-left: 8px; padding-right: 8px; Text { text: "+ " + sug; color: Theme.muted; font-size: 10px; vertical-alignment: center; } }
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+                Rectangle {
+                    height: 32px; border-radius: 6px; background: Theme.bg; border-width: 1px; border-color: Theme.line-strong;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.close(); } }
+                    HorizontalLayout { padding-left: 14px; padding-right: 14px; Text { text: "Cancel"; color: Theme.text; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+                }
+                Rectangle {
+                    height: 32px; border-radius: 6px; background: Theme.accent;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.save(); } }
+                    HorizontalLayout { padding-left: 16px; padding-right: 16px; Text { text: "Save to Plex"; color: Theme.accent-ink; font-size: 12px; font-weight: 700; vertical-alignment: center; } }
+                }
+            }
+        }
+    }
+}

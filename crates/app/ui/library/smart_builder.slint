@@ -1,0 +1,279 @@
+import { Theme } from "../theme.slint";
+import { PosterCardData } from "poster_card.slint";
+
+export struct SmartRuleRow {
+    field-label: string,
+    op-label: string,
+    value: string,
+    is-group: bool,
+}
+
+export component SmartBuilderModal inherits Rectangle {
+    in property <bool> open: false;
+    in property <bool> is-edit: false;
+    in-out property <string> col-name: "";
+    in-out property <bool> match-any: false;
+    in property <[SmartRuleRow]> rules;
+    in property <[SmartRuleRow]> group-rules;
+    in-out property <bool> has-group: false;
+    in-out property <bool> group-any: true;
+    in property <string> sort-label: "Title";
+    in-out property <bool> sort-desc: false;
+    in-out property <string> limit-text: "";
+    in-out property <bool> show-on-home: false;
+    in property <int> preview-count: 0;
+    in property <[PosterCardData]> preview-items;
+    in property <string> unparseable-note: "";
+
+    callback close();
+    callback toggle-match-any();
+    callback add-rule();
+    callback remove-rule(int);
+    callback cycle-rule-field(int);
+    callback cycle-rule-op(int);
+    callback update-rule-value(int, string);
+    callback add-group();
+    callback toggle-group-any();
+    callback add-group-rule();
+    callback remove-group-rule(int);
+    callback cycle-group-field(int);
+    callback cycle-group-op(int);
+    callback update-group-value(int, string);
+    callback cycle-sort();
+    callback toggle-desc();
+    callback save();
+
+    visible: open;
+    background: #00000099;
+    TouchArea { clicked => { root.close(); } }
+
+    Rectangle {
+        width: 780px;
+        height: 640px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Theme.panel;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Theme.line-strong;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: root.is-edit ? "Edit Smart Collection" : "New Smart Collection";
+                    color: Theme.text;
+                    font-family: Theme.heading;
+                    font-size: 16px;
+                    font-weight: 700;
+                }
+                Text {
+                    text: root.preview-count + " matching items";
+                    color: Theme.accent;
+                    font-size: 12px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+            }
+
+            if root.unparseable-note != "": Text {
+                text: root.unparseable-note;
+                color: Theme.amber;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+
+            // Name + Match All/Any
+            HorizontalLayout {
+                spacing: 10px;
+                height: 34px;
+                Rectangle {
+                    horizontal-stretch: 1; background: Theme.bg; border-radius: 6px; border-width: 1px; border-color: Theme.line-strong;
+                    HorizontalLayout { padding-left: 10px; padding-right: 10px; TextInput { text <=> root.col-name; color: Theme.text; font-size: 12px; vertical-alignment: center; } }
+                }
+                Rectangle {
+                    height: 34px; border-radius: 6px; background: Theme.bg; border-width: 1px; border-color: Theme.line-strong;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.toggle-match-any(); } }
+                    HorizontalLayout {
+                        padding-left: 12px; padding-right: 12px;
+                        Text { text: root.match-any ? "Match: Any ▾" : "Match: All ▾"; color: Theme.text; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                    }
+                }
+            }
+
+            // Rules list
+            Flickable {
+                vertical-stretch: 1;
+                content-height: sb-col.preferred-height;
+
+                sb-col := VerticalLayout {
+                    spacing: 8px;
+
+                    for r[idx] in root.rules: HorizontalLayout {
+                        spacing: 8px;
+                        height: 32px;
+                        Rectangle {
+                            width: 130px; background: Theme.bg; border-radius: 6px; border-width: 1px; border-color: Theme.line-strong;
+                            TouchArea { mouse-cursor: pointer; clicked => { root.cycle-rule-field(idx); } }
+                            Text { text: r.field-label + " ▾"; color: Theme.text; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                        Rectangle {
+                            width: 130px; background: Theme.bg; border-radius: 6px; border-width: 1px; border-color: Theme.line-strong;
+                            TouchArea { mouse-cursor: pointer; clicked => { root.cycle-rule-op(idx); } }
+                            Text { text: r.op-label + " ▾"; color: Theme.text; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                        Rectangle {
+                            horizontal-stretch: 1; background: Theme.bg; border-radius: 6px; border-width: 1px; border-color: Theme.line-strong;
+                            HorizontalLayout {
+                                padding-left: 10px; padding-right: 10px;
+                                TextInput { text: r.value; color: Theme.text; font-size: 12px; vertical-alignment: center; edited => { root.update-rule-value(idx, self.text); } }
+                            }
+                        }
+                        Rectangle {
+                            width: 30px; background: Theme.bg; border-radius: 6px; border-width: 1px; border-color: Theme.line;
+                            TouchArea { mouse-cursor: pointer; clicked => { root.remove-rule(idx); } }
+                            Text { text: "×"; color: Theme.danger; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Rectangle {
+                            height: 28px; border-radius: 6px; background: Theme.bg; border-width: 1px; border-color: Theme.line-strong;
+                            TouchArea { mouse-cursor: pointer; clicked => { root.add-rule(); } }
+                            HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "+ Add filter"; color: Theme.accent; font-size: 11px; font-weight: 600; vertical-alignment: center; } }
+                        }
+                        if !root.has-group: Rectangle {
+                            height: 28px; border-radius: 6px; background: Theme.bg; border-width: 1px; border-color: Theme.line-strong;
+                            TouchArea { mouse-cursor: pointer; clicked => { root.add-group(); } }
+                            HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "+ Add group"; color: Theme.text; font-size: 11px; font-weight: 600; vertical-alignment: center; } }
+                        }
+                    }
+
+                    if root.has-group: Rectangle {
+                        background: Theme.queue-bg;
+                        border-radius: 6px;
+                        border-width: 1px;
+                        border-color: Theme.line;
+                        VerticalLayout {
+                            padding: 10px;
+                            spacing: 8px;
+                            HorizontalLayout {
+                                alignment: space-between;
+                                TouchArea {
+                                    width: g-lbl.preferred-width;
+                                    mouse-cursor: pointer;
+                                    clicked => { root.toggle-group-any(); }
+                                    g-lbl := Text { text: root.group-any ? "Nested group: Match Any ▾" : "Nested group: Match All ▾"; color: Theme.accent; font-size: 11px; font-weight: 700; }
+                                }
+                                TouchArea {
+                                    width: ga-lbl.preferred-width;
+                                    mouse-cursor: pointer;
+                                    clicked => { root.add-group-rule(); }
+                                    ga-lbl := Text { text: "+ Add rule to group"; color: Theme.text; font-size: 11px; }
+                                }
+                            }
+                            for gr[gidx] in root.group-rules: HorizontalLayout {
+                                spacing: 8px;
+                                height: 30px;
+                                Rectangle {
+                                    width: 120px; background: Theme.bg; border-radius: 6px; border-width: 1px; border-color: Theme.line-strong;
+                                    TouchArea { mouse-cursor: pointer; clicked => { root.cycle-group-field(gidx); } }
+                                    Text { text: gr.field-label + " ▾"; color: Theme.text; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+                                }
+                                Rectangle {
+                                    width: 120px; background: Theme.bg; border-radius: 6px; border-width: 1px; border-color: Theme.line-strong;
+                                    TouchArea { mouse-cursor: pointer; clicked => { root.cycle-group-op(gidx); } }
+                                    Text { text: gr.op-label + " ▾"; color: Theme.text; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+                                }
+                                Rectangle {
+                                    horizontal-stretch: 1; background: Theme.bg; border-radius: 6px; border-width: 1px; border-color: Theme.line-strong;
+                                    HorizontalLayout {
+                                        padding-left: 8px; padding-right: 8px;
+                                        TextInput { text: gr.value; color: Theme.text; font-size: 11px; vertical-alignment: center; edited => { root.update-group-value(gidx, self.text); } }
+                                    }
+                                }
+                                Rectangle {
+                                    width: 28px; background: Theme.bg; border-radius: 6px; border-width: 1px; border-color: Theme.line;
+                                    TouchArea { mouse-cursor: pointer; clicked => { root.remove-group-rule(gidx); } }
+                                    Text { text: "×"; color: Theme.danger; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+                                }
+                            }
+                        }
+                    }
+
+                    // Preview strip (up to 8 posters)
+                    if root.preview-items.length > 0: HorizontalLayout {
+                        padding-top: 8px;
+                        spacing: 8px;
+                        for p in root.preview-items: Rectangle {
+                            width: 72px;
+                            height: 106px;
+                            border-radius: 6px;
+                            background: p.tint;
+                            clip: true;
+                            if p.has-poster: Image { source: p.poster; width: 100%; height: 100%; image-fit: cover; }
+                            if !p.has-poster: Text {
+                                text: p.title;
+                                color: #0f1115;
+                                font-size: 10px;
+                                font-weight: 700;
+                                wrap: word-wrap;
+                                width: 62px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Sort, Order, Limit, Home toggle
+            HorizontalLayout {
+                spacing: 8px;
+                height: 32px;
+                Rectangle {
+                    height: 32px; border-radius: 6px; background: Theme.bg; border-width: 1px; border-color: Theme.line-strong;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.cycle-sort(); } }
+                    HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Sort: " + root.sort-label + " ▾"; color: Theme.text; font-size: 11px; vertical-alignment: center; } }
+                }
+                Rectangle {
+                    height: 32px; border-radius: 6px; background: Theme.bg; border-width: 1px; border-color: Theme.line-strong;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.toggle-desc(); } }
+                    HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: root.sort-desc ? "Descending" : "Ascending"; color: Theme.text; font-size: 11px; vertical-alignment: center; } }
+                }
+                Rectangle {
+                    width: 72px; height: 32px; background: Theme.bg; border-radius: 6px; border-width: 1px; border-color: Theme.line-strong;
+                    HorizontalLayout { padding-left: 8px; padding-right: 8px; TextInput { text <=> root.limit-text; color: Theme.text; font-family: Theme.mono; font-size: 11px; vertical-alignment: center; } }
+                }
+                Rectangle {
+                    height: 32px; border-radius: 6px;
+                    background: root.show-on-home ? Theme.warm : Theme.bg;
+                    border-width: 1px; border-color: root.show-on-home ? Theme.accent : Theme.line-strong;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.show-on-home = !root.show-on-home; } }
+                    HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Show on Plex home"; color: root.show-on-home ? Theme.accent : Theme.text; font-size: 11px; vertical-alignment: center; } }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+                Rectangle {
+                    height: 32px; border-radius: 6px; background: Theme.bg; border-width: 1px; border-color: Theme.line-strong;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.close(); } }
+                    HorizontalLayout { padding-left: 14px; padding-right: 14px; Text { text: "Cancel"; color: Theme.text; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+                }
+                Rectangle {
+                    height: 32px; border-radius: 6px; background: Theme.accent;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.save(); } }
+                    HorizontalLayout { padding-left: 16px; padding-right: 16px; Text { text: root.is-edit ? "Save filters" : "Create in Plex"; color: Theme.accent-ink; font-size: 12px; font-weight: 700; vertical-alignment: center; } }
+                }
+            }
+        }
+    }
+}

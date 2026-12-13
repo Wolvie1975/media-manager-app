@@ -326,22 +326,598 @@ fn wire_library_and_settings_callbacks(
         }
     });
 
-    // Clicking a poster card in Overview/Browse will open Movie/Show detail in PR2;
-    // for now, jump to Manage with that item selected if present.
+    // Clicking any poster card in Overview, Browse, or Collection opens its Movie/Show detail page.
     let w = ui.as_weak();
     ui.on_lib_card_clicked(move |id| {
         let w = w.clone();
-        if let Some(app) = w.upgrade() {
-            let id_str: String = id.into();
+        let id_str: String = id.into();
+        if !id_str.is_empty() {
             with_library(|c| {
-                if let Some(pos) = c.items.iter().position(|i| i.id == id_str) {
-                    c.segment = 2;
-                    app.set_lib_segment(2);
-                    c.selected_idx = Some(pos);
-                    c.sync_items_ui(&app);
-                    c.load_selected_detail(&app, w);
+                if let Some(client) = c.client() {
+                    library::detail::open_item_detail(&c.runtime, client, id_str, w);
                 }
             });
+        }
+    });
+
+    // Collections & Collection detail
+    let w = ui.as_weak();
+    ui.on_col_open(move |id| {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.open_collection_by_id(&String::from(id), &app, w));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_col_set_order(move |mode| {
+        if let Some(app) = w.upgrade() {
+            with_library(|c| {
+                c.collections.order = match mode {
+                    1 => hub_core::CollectionOrder::Release,
+                    2 => hub_core::CollectionOrder::Title,
+                    _ => hub_core::CollectionOrder::Collection,
+                };
+                app.set_col_order_mode(mode);
+                library::collections::sync_collection_detail(&c.collections, &app);
+            });
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_col_toggle_hide_watched(move || {
+        if let Some(app) = w.upgrade() {
+            with_library(|c| {
+                c.collections.hide_watched = !c.collections.hide_watched;
+                app.set_col_hide_watched(c.collections.hide_watched);
+                library::collections::sync_collection_detail(&c.collections, &app);
+            });
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_col_refresh(move || {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.refresh_active_collection(&app, w));
+        }
+    });
+
+    // Detail view (Movie / Show / Collection)
+    let w = ui.as_weak();
+    ui.on_det_go_back(move || {
+        if let Some(app) = w.upgrade() {
+            app.set_lib_detail_mode(0);
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_det_toggle_watched(move || {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.det_toggle_watched(&app, w));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_det_refresh_metadata(move || {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.det_refresh_metadata(&app, w));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_det_fix_match(move || {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.det_fix_match(&app, w));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_det_scan_show(move || {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.det_scan_show(&app, w));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_det_select_season(move |idx| {
+        let w = w.clone();
+        with_library(|c| {
+            if let Some(client) = c.client() {
+                library::detail::select_season(&c.runtime, client, idx as usize, w);
+            }
+        });
+    });
+
+    let w = ui.as_weak();
+    ui.on_det_toggle_episode_watched(move |idx| {
+        let w = w.clone();
+        with_library(|c| {
+            if let Some(client) = c.client() {
+                library::detail::toggle_episode_watched(&c.runtime, client, idx as usize, w);
+            }
+        });
+    });
+
+    let w = ui.as_weak();
+    ui.on_det_toggle_season_watched(move || {
+        let w = w.clone();
+        with_library(|c| {
+            if let Some(client) = c.client() {
+                library::detail::toggle_season_watched(&c.runtime, client, w);
+            }
+        });
+    });
+
+    // Edit details modal
+    let w = ui.as_weak();
+    ui.on_ed_open_modal(move || {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            let mode = app.get_lib_detail_mode();
+            if mode == 3 {
+                let mut col_opt = None;
+                with_library(|c| col_opt = c.collections.active_collection.clone());
+                if let Some(col) = col_opt {
+                    library::edit::open_edit_for_collection(&col, &app);
+                }
+            } else {
+                let mut args = None;
+                with_library(|c| {
+                    if let (Some(client), Some(sec), Some(item)) =
+                        (c.client(), c.active_section().cloned(), c.detail.active_item.clone())
+                    {
+                        args = Some((c.runtime.clone(), client, sec.key, item));
+                    }
+                });
+                if let Some((rt, client, sec_key, item)) = args {
+                    library::edit::open_edit_for_item(&rt, client, sec_key, &item, &app, w);
+                }
+            }
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_ed_save(move || {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            let mut args = None;
+            with_library(|c| {
+                if let (Some(client), Some(sec)) = (c.client(), c.active_section().cloned()) {
+                    args = Some((c.runtime.clone(), client, sec.key));
+                }
+            });
+            if let Some((rt, client, sec_key)) = args {
+                library::edit::save_edit_details(&rt, client, sec_key, &app, w);
+            }
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_ed_select_tag_group(move |g| {
+        if let Some(app) = w.upgrade() {
+            with_library(|c| library::edit::sync_tag_group_ui(&c.edit, g, &app));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_ed_add_tag(move |tag| {
+        if let Some(app) = w.upgrade() {
+            let t = String::from(tag).trim().to_owned();
+            if !t.is_empty() {
+                let g = app.get_ed_tag_group().clamp(0, 3) as usize;
+                with_library(|c| {
+                    if !c.edit.cur_tags[g].contains(&t) {
+                        c.edit.cur_tags[g].push(t);
+                        c.edit.tag_locked[g] = true;
+                    }
+                    app.set_ed_new_tag("".into());
+                    library::edit::sync_tag_group_ui(&c.edit, g as i32, &app);
+                });
+            }
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_ed_remove_tag(move |tag| {
+        if let Some(app) = w.upgrade() {
+            let t = String::from(tag);
+            let g = app.get_ed_tag_group().clamp(0, 3) as usize;
+            with_library(|c| {
+                c.edit.cur_tags[g].retain(|x| x != &t);
+                c.edit.tag_locked[g] = true;
+                library::edit::sync_tag_group_ui(&c.edit, g as i32, &app);
+            });
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_ed_toggle_tag_lock(move || {
+        if let Some(app) = w.upgrade() {
+            let g = app.get_ed_tag_group().clamp(0, 3) as usize;
+            with_library(|c| {
+                c.edit.tag_locked[g] = !c.edit.tag_locked[g];
+                library::edit::sync_tag_group_ui(&c.edit, g as i32, &app);
+            });
+        }
+    });
+
+    // Artwork dialog (Poster / Background, upload & URL)
+    let w = ui.as_weak();
+    ui.on_art_open_modal(move |is_backdrop| {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            let mode = app.get_lib_detail_mode();
+            let mut args = None;
+            with_library(|c| {
+                let target_id = if mode == 3 {
+                    c.collections.active_collection.as_ref().map(|col| col.rating_key.clone())
+                } else {
+                    c.detail.active_item.as_ref().map(|it| it.id.clone())
+                };
+                if let (Some(client), Some(id)) = (c.client(), target_id) {
+                    args = Some((c.runtime.clone(), client, id));
+                }
+            });
+            if let Some((rt, client, id)) = args {
+                library::edit::open_artwork_dialog(&rt, client, id, is_backdrop, &app, w);
+            }
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_art_switch_mode(move |is_backdrop| {
+        let w = w.clone();
+        with_library(|c| {
+            if let Some(client) = c.client() {
+                library::edit::load_artwork_choices(
+                    &c.runtime,
+                    client,
+                    c.edit.art_target_id.clone(),
+                    is_backdrop,
+                    w,
+                );
+            }
+        });
+    });
+
+    let w = ui.as_weak();
+    ui.on_art_pick(move |key| {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            let is_backdrop = app.get_art_is_backdrop();
+            let mode = app.get_lib_detail_mode();
+            app.set_art_open(false);
+            let mut args = None;
+            with_library(|c| {
+                if let Some(client) = c.client() {
+                    args = Some((c.runtime.clone(), client, c.edit.art_target_id.clone()));
+                }
+            });
+            if let Some((rt, client, id)) = args {
+                let key_s = String::from(key);
+                let rt2 = rt.clone();
+                rt.spawn(async move {
+                    let admin = client.admin();
+                    let res = if is_backdrop {
+                        admin.set_backdrop(&id, &key_s).await
+                    } else {
+                        admin.set_poster(&id, &key_s).await
+                    };
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(app) = w.upgrade() {
+                            match res {
+                                Ok(()) => {
+                                    library::detail::show_toast(&rt2, &app, app.as_weak(), "Artwork updated", false);
+                                    if mode == 3 {
+                                        let w2 = app.as_weak();
+                                        with_library(|c| c.refresh_active_collection(&app, w2));
+                                    } else {
+                                        library::detail::open_item_detail(&rt2, client, id, app.as_weak());
+                                    }
+                                }
+                                Err(e) => library::detail::show_toast(&rt2, &app, app.as_weak(), &e.to_string(), true),
+                            }
+                        }
+                    });
+                });
+            }
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_art_upload_file(move || {
+        let w = w.clone();
+        if let Some(app) = w.upgrade()
+            && let Some(file) = rfd::FileDialog::new()
+                .add_filter("Images", &["png", "jpg", "jpeg", "webp"])
+                .pick_file()
+            && let Ok(bytes) = std::fs::read(&file)
+        {
+            let is_backdrop = app.get_art_is_backdrop();
+            let mode = app.get_lib_detail_mode();
+            app.set_art_open(false);
+            let mut args = None;
+            with_library(|c| {
+                if let Some(client) = c.client() {
+                    args = Some((c.runtime.clone(), client, c.edit.art_target_id.clone()));
+                }
+            });
+            if let Some((rt, client, id)) = args {
+                let rt2 = rt.clone();
+                rt.spawn(async move {
+                    let admin = client.admin();
+                    let res = if is_backdrop {
+                        admin.upload_art(&id, bytes).await
+                    } else {
+                        admin.upload_poster(&id, bytes).await
+                    };
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(app) = w.upgrade() {
+                            match res {
+                                Ok(()) => {
+                                    library::detail::show_toast(&rt2, &app, app.as_weak(), "Uploaded artwork to Plex", false);
+                                    if mode == 3 {
+                                        let w2 = app.as_weak();
+                                        with_library(|c| c.refresh_active_collection(&app, w2));
+                                    } else {
+                                        library::detail::open_item_detail(&rt2, client, id, app.as_weak());
+                                    }
+                                }
+                                Err(e) => library::detail::show_toast(&rt2, &app, app.as_weak(), &e.to_string(), true),
+                            }
+                        }
+                    });
+                });
+            }
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_art_apply_url(move |url| {
+        let w = w.clone();
+        let url_s = String::from(url).trim().to_owned();
+        if url_s.is_empty() {
+            return;
+        }
+        if let Some(app) = w.upgrade() {
+            let is_backdrop = app.get_art_is_backdrop();
+            let mode = app.get_lib_detail_mode();
+            app.set_art_open(false);
+            let mut args = None;
+            with_library(|c| {
+                if let Some(client) = c.client() {
+                    args = Some((c.runtime.clone(), client, c.edit.art_target_id.clone()));
+                }
+            });
+            if let Some((rt, client, id)) = args {
+                let rt2 = rt.clone();
+                rt.spawn(async move {
+                    let admin = client.admin();
+                    let res = if is_backdrop {
+                        admin.art_from_url(&id, &url_s).await
+                    } else {
+                        admin.poster_from_url(&id, &url_s).await
+                    };
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(app) = w.upgrade() {
+                            match res {
+                                Ok(()) => {
+                                    library::detail::show_toast(&rt2, &app, app.as_weak(), "Updated artwork from URL", false);
+                                    if mode == 3 {
+                                        let w2 = app.as_weak();
+                                        with_library(|c| c.refresh_active_collection(&app, w2));
+                                    } else {
+                                        library::detail::open_item_detail(&rt2, client, id, app.as_weak());
+                                    }
+                                }
+                                Err(e) => library::detail::show_toast(&rt2, &app, app.as_weak(), &e.to_string(), true),
+                            }
+                        }
+                    });
+                });
+            }
+        }
+    });
+
+    // Smart collection builder
+    let w = ui.as_weak();
+    ui.on_sb_open_new(move || {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            let mut sec_info = None;
+            with_library(|c| {
+                if let Some(sec) = c.active_section() {
+                    sec_info = Some((sec.key.clone(), sec.kind == "show"));
+                }
+            });
+            if let Some((key, is_tv)) = sec_info {
+                library::smart::open_new(key, is_tv, &app, w);
+            }
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_sb_open_edit(move || {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            let mut info = None;
+            with_library(|c| {
+                if let (Some(col), Some(sec)) = (&c.collections.active_collection, c.active_section()) {
+                    info = Some((
+                        col.rating_key.clone(),
+                        col.title.clone(),
+                        sec.key.clone(),
+                        sec.kind == "show",
+                        col.content.clone(),
+                    ));
+                }
+            });
+            if let Some((ckey, title, skey, is_tv, content)) = info {
+                library::smart::open_edit(ckey, title, skey, is_tv, content.as_deref(), &app, w);
+            }
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_sb_toggle_match_any(move || {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| {
+                c.smart.filter.mode = if c.smart.filter.mode == plex::MatchMode::All {
+                    plex::MatchMode::Any
+                } else {
+                    plex::MatchMode::All
+                };
+                library::smart::sync_builder_ui(&c.smart, &app);
+                c.schedule_smart_preview(w);
+            });
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_sb_add_rule(move || {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.add_smart_rule(false, &app, w));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_sb_remove_rule(move |idx| {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.remove_smart_rule(false, idx as usize, &app, w));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_sb_cycle_rule_field(move |idx| {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.set_smart_rule_field(false, idx as usize, &app, w));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_sb_cycle_rule_op(move |idx| {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.set_smart_rule_op(false, idx as usize, &app, w));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_sb_update_rule_value(move |idx, val| {
+        let w = w.clone();
+        with_library(|c| c.update_smart_rule_value(false, idx as usize, val.into(), w));
+    });
+
+    let w = ui.as_weak();
+    ui.on_sb_add_group(move || {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.add_smart_rule(true, &app, w));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_sb_toggle_group_any(move || {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| {
+                if let Some(grp) = &mut c.smart.filter.nested {
+                    grp.mode = if grp.mode == plex::MatchMode::All {
+                        plex::MatchMode::Any
+                    } else {
+                        plex::MatchMode::All
+                    };
+                }
+                library::smart::sync_builder_ui(&c.smart, &app);
+                c.schedule_smart_preview(w);
+            });
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_sb_add_group_rule(move || {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.add_smart_rule(true, &app, w));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_sb_remove_group_rule(move |idx| {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.remove_smart_rule(true, idx as usize, &app, w));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_sb_cycle_group_field(move |idx| {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.set_smart_rule_field(true, idx as usize, &app, w));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_sb_cycle_group_op(move |idx| {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.set_smart_rule_op(true, idx as usize, &app, w));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_sb_update_group_value(move |idx, val| {
+        let w = w.clone();
+        with_library(|c| c.update_smart_rule_value(true, idx as usize, val.into(), w));
+    });
+
+    let w = ui.as_weak();
+    ui.on_sb_cycle_sort(move || {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| {
+                c.smart.filter.sort = library::smart::cycle_sort(c.smart.filter.sort);
+                library::smart::sync_builder_ui(&c.smart, &app);
+                c.schedule_smart_preview(w);
+            });
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_sb_toggle_desc(move || {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| {
+                c.smart.filter.descending = !c.smart.filter.descending;
+                library::smart::sync_builder_ui(&c.smart, &app);
+                c.schedule_smart_preview(w);
+            });
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_sb_save(move || {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            let mut args = None;
+            with_library(|c| {
+                if let Some(client) = c.client() {
+                    args = Some((c.runtime.clone(), client));
+                }
+            });
+            if let Some((rt, client)) = args {
+                library::smart::save_smart_collection(&rt, client, &app, w);
+            }
         }
     });
 

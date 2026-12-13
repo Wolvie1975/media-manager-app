@@ -1,0 +1,282 @@
+import { Theme } from "../theme.slint";
+import { ExtraRow } from "movie.slint";
+
+export struct SeasonRow {
+    rating-key: string,
+    title: string,
+    watched-text: string,
+    active: bool,
+}
+
+export struct EpisodeRow {
+    rating-key: string,
+    number: string,
+    title: string,
+    duration: string,
+    summary: string,
+    watched: bool,
+}
+
+export component ShowDetailView inherits Rectangle {
+    in property <string> title: "";
+    in property <string> meta: "";
+    in property <string> studio: "";
+    in property <string> genres: "";
+    in property <string> summary: "";
+    in property <bool> has-poster: false;
+    in property <image> poster;
+    in property <[SeasonRow]> seasons;
+    in property <[EpisodeRow]> episodes;
+    in property <bool> season-all-watched: false;
+    in property <[ExtraRow]> extras;
+
+    callback go-back();
+    callback edit-details();
+    callback fix-match();
+    callback change-poster();
+    callback change-backdrop();
+    callback refresh-metadata();
+    callback scan-show-folder();
+    callback select-season(int);
+    callback toggle-episode-watched(int);
+    callback toggle-season-watched();
+
+    background: Theme.bg;
+
+    Flickable {
+        content-height: sh-col.preferred-height;
+
+        sh-col := VerticalLayout {
+            padding: 20px;
+            spacing: 16px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                height: 32px;
+                Rectangle {
+                    height: 30px;
+                    border-radius: 6px;
+                    background: Theme.panel;
+                    border-width: 1px;
+                    border-color: Theme.line-strong;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.go-back(); } }
+                    HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: "← Back"; color: Theme.text; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+                }
+            }
+
+            // Show header
+            Rectangle {
+                background: Theme.panel;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: Theme.line;
+
+                HorizontalLayout {
+                    padding: 20px;
+                    spacing: 20px;
+
+                    Rectangle {
+                        width: 132px;
+                        height: 194px;
+                        border-radius: 8px;
+                        background: Theme.file-tint;
+                        clip: true;
+                        if root.has-poster: Image { source: root.poster; width: 100%; height: 100%; image-fit: cover; }
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 8px;
+
+                        Text { text: root.title; color: Theme.text; font-family: Theme.heading; font-size: 22px; font-weight: 700; wrap: word-wrap; }
+                        Text { text: root.meta; color: Theme.muted; font-size: 13px; }
+                        if root.studio != "" || root.genres != "": Text {
+                            text: root.studio != "" && root.genres != "" ? root.studio + " · " + root.genres
+                                : root.studio != "" ? root.studio : root.genres;
+                            color: Theme.muted;
+                            font-size: 12px;
+                        }
+                        if root.summary != "": Text { text: root.summary; color: Theme.text; font-size: 13px; wrap: word-wrap; }
+
+                        HorizontalLayout {
+                            padding-top: 8px;
+                            spacing: 8px;
+
+                            for act[idx] in [
+                                "Edit details",
+                                "Fix match",
+                                "Change poster",
+                                "Change background",
+                                "Refresh metadata",
+                                "Scan show folder",
+                            ]: Rectangle {
+                                height: 32px;
+                                border-radius: 6px;
+                                background: idx == 0 ? Theme.accent : Theme.bg;
+                                border-width: idx == 0 ? 0px : 1px;
+                                border-color: Theme.line-strong;
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        if idx == 0 { root.edit-details(); }
+                                        else if idx == 1 { root.fix-match(); }
+                                        else if idx == 2 { root.change-poster(); }
+                                        else if idx == 3 { root.change-backdrop(); }
+                                        else if idx == 4 { root.refresh-metadata(); }
+                                        else { root.scan-show-folder(); }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    padding-left: 11px;
+                                    padding-right: 11px;
+                                    Text {
+                                        text: act;
+                                        color: idx == 0 ? Theme.accent-ink : Theme.text;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Seasons (left) + Episodes (right)
+            HorizontalLayout {
+                spacing: 16px;
+
+                Rectangle {
+                    width: 220px;
+                    background: Theme.panel;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: Theme.line;
+
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 6px;
+                        Text { text: "SEASONS"; color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 0.7px; }
+
+                        for sec[idx] in root.seasons: Rectangle {
+                            height: 44px;
+                            border-radius: 6px;
+                            background: sec.active ? Theme.warm : Theme.queue-bg;
+                            border-width: 1px;
+                            border-color: sec.active ? Theme.accent : Theme.line;
+                            TouchArea { mouse-cursor: pointer; clicked => { root.select-season(idx); } }
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                alignment: space-between;
+                                Text { text: sec.title; color: sec.active ? Theme.accent : Theme.text; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                                Text { text: sec.watched-text; color: Theme.muted; font-size: 11px; vertical-alignment: center; }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                    background: Theme.panel;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: Theme.line;
+
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 10px;
+
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Text { text: "EPISODES"; color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 0.7px; vertical-alignment: center; }
+                            Rectangle {
+                                height: 28px;
+                                border-radius: 6px;
+                                background: Theme.bg;
+                                border-width: 1px;
+                                border-color: Theme.line-strong;
+                                TouchArea { mouse-cursor: pointer; clicked => { root.toggle-season-watched(); } }
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 10px;
+                                    Text {
+                                        text: root.season-all-watched ? "Mark season unwatched" : "Mark season watched";
+                                        color: Theme.text;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+
+                        for ep[idx] in root.episodes: Rectangle {
+                            height: 54px;
+                            background: Theme.queue-bg;
+                            border-radius: 6px;
+                            border-width: 1px;
+                            border-color: Theme.line;
+
+                            HorizontalLayout {
+                                padding: 10px;
+                                spacing: 12px;
+
+                                Text { width: 34px; text: ep.number; color: Theme.muted; font-family: Theme.mono; font-size: 12px; vertical-alignment: center; }
+
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 2px;
+                                    alignment: center;
+                                    Text { text: ep.title; color: Theme.text; font-size: 12px; font-weight: 600; overflow: elide; }
+                                    if ep.summary != "": Text { text: ep.summary; color: Theme.muted; font-size: 11px; overflow: elide; }
+                                }
+
+                                Text { text: ep.duration; color: Theme.muted; font-size: 11px; vertical-alignment: center; }
+
+                                Rectangle {
+                                    height: 26px;
+                                    y: 4px;
+                                    border-radius: 6px;
+                                    background: ep.watched ? #163326 : Theme.panel;
+                                    border-width: 1px;
+                                    border-color: ep.watched ? Theme.ok : Theme.line-strong;
+                                    TouchArea { mouse-cursor: pointer; clicked => { root.toggle-episode-watched(idx); } }
+                                    HorizontalLayout {
+                                        padding-left: 10px;
+                                        padding-right: 10px;
+                                        Text {
+                                            text: ep.watched ? "Watched" : "Unwatched";
+                                            color: ep.watched ? Theme.ok : Theme.muted;
+                                            font-size: 11px;
+                                            font-weight: 600;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if root.extras.length > 0: Rectangle {
+                background: Theme.panel;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: Theme.line;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 8px;
+                    Text { text: "EXTRAS (LISTED ONLY)"; color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 0.7px; }
+                    for ex in root.extras: HorizontalLayout {
+                        alignment: space-between;
+                        Text { text: ex.title + " · " + ex.kind; color: Theme.text; font-size: 12px; }
+                        Text { text: ex.duration; color: Theme.muted; font-size: 11px; }
+                    }
+                }
+            }
+        }
+    }
+}

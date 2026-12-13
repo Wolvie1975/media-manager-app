@@ -1,0 +1,121 @@
+import { Theme } from "../theme.slint";
+import { PosterOptionRow } from "../library.slint";
+
+export component ArtworkDialog inherits Rectangle {
+    in property <bool> open: false;
+    in-out property <bool> is-backdrop: false;
+    in property <[PosterOptionRow]> options;
+    in-out property <string> url-input: "";
+
+    callback close();
+    callback switch-mode(bool); // false = Poster, true = Background
+    callback pick(string);
+    callback upload-file();
+    callback apply-url(string);
+
+    visible: open;
+    background: #00000099;
+    TouchArea { clicked => { root.close(); } }
+
+    Rectangle {
+        width: 680px;
+        height: 540px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Theme.panel;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Theme.line-strong;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                HorizontalLayout {
+                    spacing: 8px;
+                    for mode[idx] in ["Poster", "Background"]: Rectangle {
+                        height: 30px; border-radius: 6px;
+                        background: (idx == 1) == root.is-backdrop ? Theme.warm : Theme.bg;
+                        border-width: 1px; border-color: (idx == 1) == root.is-backdrop ? Theme.accent : Theme.line;
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.is-backdrop = (idx == 1);
+                                root.switch-mode(idx == 1);
+                            }
+                        }
+                        HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: mode; color: (idx == 1) == root.is-backdrop ? Theme.accent : Theme.text; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle {
+                        height: 30px; border-radius: 6px; background: Theme.bg; border-width: 1px; border-color: Theme.line-strong;
+                        TouchArea { mouse-cursor: pointer; clicked => { root.upload-file(); } }
+                        HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: "Upload from computer…"; color: Theme.text; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+                    }
+                    Rectangle {
+                        height: 30px; border-radius: 6px; background: Theme.bg; border-width: 1px; border-color: Theme.line-strong;
+                        TouchArea { mouse-cursor: pointer; clicked => { root.close(); } }
+                        HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: "Close"; color: Theme.text; font-size: 12px; vertical-alignment: center; } }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                height: 34px;
+                Rectangle {
+                    horizontal-stretch: 1; background: Theme.bg; border-radius: 6px; border-width: 1px; border-color: Theme.line-strong;
+                    HorizontalLayout { padding-left: 10px; padding-right: 10px; TextInput { text <=> root.url-input; color: Theme.text; font-family: Theme.mono; font-size: 12px; vertical-alignment: center; } }
+                }
+                Rectangle {
+                    height: 34px; border-radius: 6px; background: Theme.accent;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.apply-url(root.url-input); } }
+                    HorizontalLayout { padding-left: 14px; padding-right: 14px; Text { text: "From a link"; color: Theme.accent-ink; font-size: 12px; font-weight: 700; vertical-alignment: center; } }
+                }
+            }
+
+            Flickable {
+                vertical-stretch: 1;
+                content-height: art-col.preferred-height;
+
+                art-col := VerticalLayout {
+                    spacing: 10px;
+                    for row-idx in [0, 1, 2]: HorizontalLayout {
+                        spacing: 10px;
+                        visible: row-idx * 4 < root.options.length;
+                        for col-idx in [0, 1, 2, 3]: Rectangle {
+                            horizontal-stretch: 1;
+                            preferred-width: 0;
+                            height: root.is-backdrop ? 110px : 170px;
+                            border-radius: 6px;
+                            background: Theme.queue-bg;
+                            border-width: 2px;
+                            property <PosterOptionRow> opt: root.options[Math.min(row-idx * 4 + col-idx, Math.max(0, root.options.length - 1))];
+                            border-color: opt.selected ? Theme.accent : Theme.line;
+                            opacity: (row-idx * 4 + col-idx < root.options.length) ? 1.0 : 0.0;
+                            clip: true;
+
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    if row-idx * 4 + col-idx < root.options.length {
+                                        root.pick(opt.key);
+                                    }
+                                }
+                            }
+
+                            if opt.has-thumb: Image { source: opt.thumb; width: 100%; height: 100%; image-fit: cover; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,99 @@
+import { Theme } from "../theme.slint";
+import { PosterCard, PosterCardData } from "poster_card.slint";
+
+export component CollectionsGrid inherits Rectangle {
+    in property <bool> loading: false;
+    in property <[PosterCardData]> collections;
+
+    callback new-smart-collection();
+    callback open-collection(string);
+
+    background: Theme.bg;
+
+    VerticalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        padding-top: 8px;
+        padding-bottom: 16px;
+        spacing: 14px;
+
+        HorizontalLayout {
+            alignment: space-between;
+            height: 34px;
+
+            Text {
+                text: root.collections.length == 1 ? "1 collection" : root.collections.length + " collections";
+                color: Theme.muted;
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+
+            Rectangle {
+                height: 32px;
+                border-radius: 6px;
+                background: Theme.accent;
+                TouchArea { mouse-cursor: pointer; clicked => { root.new-smart-collection(); } }
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    Text {
+                        text: "+ New smart collection";
+                        color: Theme.accent-ink;
+                        font-size: 12px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
+        if root.loading && root.collections.length == 0: Rectangle {
+            vertical-stretch: 1;
+            Text {
+                text: "Loading collections…";
+                color: Theme.muted;
+                font-size: 13px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        if !root.loading && root.collections.length == 0: Rectangle {
+            vertical-stretch: 1;
+            Text {
+                text: "No collections in this library";
+                color: Theme.muted;
+                font-size: 13px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        if root.collections.length > 0: Flickable {
+            vertical-stretch: 1;
+            content-height: c-grid.preferred-height;
+
+            c-grid := VerticalLayout {
+                spacing: 16px;
+
+                for row-idx in [0, 1, 2, 3, 4, 5, 6, 7]: HorizontalLayout {
+                    spacing: 14px;
+                    visible: row-idx * 6 < root.collections.length;
+
+                    for col-idx in [0, 1, 2, 3, 4, 5]: PosterCard {
+                        horizontal-stretch: 1;
+                        preferred-width: 0;
+                        card-height: 210px;
+                        opacity: (row-idx * 6 + col-idx < root.collections.length) ? 1.0 : 0.0;
+                        item: root.collections[Math.min(row-idx * 6 + col-idx, Math.max(0, root.collections.length - 1))];
+                        clicked(id) => {
+                            if row-idx * 6 + col-idx < root.collections.length {
+                                root.open-collection(id);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

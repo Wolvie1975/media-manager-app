@@ -1,0 +1,249 @@
+import { Theme } from "../theme.slint";
+
+export struct CastRow {
+    name: string,
+    role: string,
+}
+
+export struct ExtraRow {
+    title: string,
+    kind: string,
+    duration: string,
+}
+
+export component MovieDetailView inherits Rectangle {
+    in property <string> title: "";
+    in property <string> meta: "";
+    in property <string> studio: "";
+    in property <string> genres: "";
+    in property <string> summary: "";
+    in property <bool> is-watched: false;
+    in property <bool> has-poster: false;
+    in property <image> poster;
+    in property <[CastRow]> cast;
+    in property <[ExtraRow]> extras;
+
+    // File panel
+    in property <string> file-path: "—";
+    in property <string> file-size: "—";
+    in property <string> video-info: "—";
+    in property <string> audio-info: "—";
+
+    // Details panel
+    in property <string> added-at: "—";
+    in property <string> last-viewed: "—";
+    in property <string> view-count: "0";
+    in property <string> guid: "—";
+
+    callback go-back();
+    callback edit-details();
+    callback fix-match();
+    callback change-poster();
+    callback change-backdrop();
+    callback refresh-metadata();
+    callback toggle-watched();
+
+    background: Theme.bg;
+
+    Flickable {
+        content-height: mv-col.preferred-height;
+
+        mv-col := VerticalLayout {
+            padding: 20px;
+            spacing: 16px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                height: 32px;
+                Rectangle {
+                    height: 30px;
+                    border-radius: 6px;
+                    background: Theme.panel;
+                    border-width: 1px;
+                    border-color: Theme.line-strong;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.go-back(); } }
+                    HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: "← Back"; color: Theme.text; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+                }
+            }
+
+            // Hero header
+            Rectangle {
+                background: Theme.panel;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: Theme.line;
+
+                HorizontalLayout {
+                    padding: 20px;
+                    spacing: 20px;
+
+                    Rectangle {
+                        width: 140px;
+                        height: 206px;
+                        border-radius: 8px;
+                        background: Theme.file-tint;
+                        clip: true;
+                        if root.has-poster: Image { source: root.poster; width: 100%; height: 100%; image-fit: cover; }
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 8px;
+
+                        Text { text: root.title; color: Theme.text; font-family: Theme.heading; font-size: 22px; font-weight: 700; wrap: word-wrap; }
+                        Text { text: root.meta; color: Theme.muted; font-size: 13px; }
+                        if root.studio != "" || root.genres != "": Text {
+                            text: root.studio != "" && root.genres != "" ? root.studio + " · " + root.genres
+                                : root.studio != "" ? root.studio : root.genres;
+                            color: Theme.muted;
+                            font-size: 12px;
+                        }
+                        if root.summary != "": Text {
+                            text: root.summary;
+                            color: Theme.text;
+                            font-size: 13px;
+                            wrap: word-wrap;
+                        }
+
+                        // Action row
+                        HorizontalLayout {
+                            padding-top: 8px;
+                            spacing: 8px;
+
+                            for act[idx] in [
+                                "Edit details",
+                                "Fix match",
+                                "Change poster",
+                                "Change background",
+                                "Refresh metadata",
+                            ]: Rectangle {
+                                height: 32px;
+                                border-radius: 6px;
+                                background: idx == 0 ? Theme.accent : Theme.bg;
+                                border-width: idx == 0 ? 0px : 1px;
+                                border-color: Theme.line-strong;
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        if idx == 0 { root.edit-details(); }
+                                        else if idx == 1 { root.fix-match(); }
+                                        else if idx == 2 { root.change-poster(); }
+                                        else if idx == 3 { root.change-backdrop(); }
+                                        else { root.refresh-metadata(); }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 12px;
+                                    Text {
+                                        text: act;
+                                        color: idx == 0 ? Theme.accent-ink : Theme.text;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                height: 32px;
+                                border-radius: 6px;
+                                background: Theme.bg;
+                                border-width: 1px;
+                                border-color: Theme.line-strong;
+                                TouchArea { mouse-cursor: pointer; clicked => { root.toggle-watched(); } }
+                                HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 12px;
+                                    Text {
+                                        text: root.is-watched ? "Mark unwatched" : "Mark watched";
+                                        color: Theme.text;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // File + Details panels
+            HorizontalLayout {
+                spacing: 16px;
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                    background: Theme.panel;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: Theme.line;
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 8px;
+                        Text { text: "FILE"; color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 0.7px; }
+                        Text { text: root.file-path; color: Theme.text; font-family: Theme.mono; font-size: 11px; wrap: word-wrap; }
+                        Text { text: "Size: " + root.file-size; color: Theme.muted; font-size: 12px; }
+                        Text { text: "Video: " + root.video-info; color: Theme.muted; font-size: 12px; }
+                        Text { text: "Audio: " + root.audio-info; color: Theme.muted; font-size: 12px; }
+                    }
+                }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                    background: Theme.panel;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: Theme.line;
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 8px;
+                        Text { text: "DETAILS"; color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 0.7px; }
+                        Text { text: "Added: " + root.added-at; color: Theme.muted; font-size: 12px; }
+                        Text { text: "Last viewed: " + root.last-viewed; color: Theme.muted; font-size: 12px; }
+                        Text { text: "View count: " + root.view-count; color: Theme.muted; font-size: 12px; }
+                        Text { text: "GUID: " + root.guid; color: Theme.muted; font-family: Theme.mono; font-size: 11px; overflow: elide; }
+                    }
+                }
+            }
+
+            if root.cast.length > 0: Rectangle {
+                background: Theme.panel;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: Theme.line;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 8px;
+                    Text { text: "CAST"; color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 0.7px; }
+                    HorizontalLayout {
+                        spacing: 14px;
+                        for person in root.cast: VerticalLayout {
+                            spacing: 2px;
+                            Text { text: person.name; color: Theme.text; font-size: 12px; font-weight: 600; }
+                            if person.role != "": Text { text: person.role; color: Theme.muted; font-size: 11px; }
+                        }
+                    }
+                }
+            }
+
+            if root.extras.length > 0: Rectangle {
+                background: Theme.panel;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: Theme.line;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 8px;
+                    Text { text: "EXTRAS (LISTED ONLY)"; color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 0.7px; }
+                    for ex in root.extras: HorizontalLayout {
+                        alignment: space-between;
+                        Text { text: ex.title + " · " + ex.kind; color: Theme.text; font-size: 12px; }
+                        Text { text: ex.duration; color: Theme.muted; font-size: 11px; }
+                    }
+                }
+            }
+        }
+    }
+}

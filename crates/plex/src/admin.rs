@@ -1,11 +1,33 @@
 use reqwest::{Method, RequestBuilder};
 
 use crate::error::{PlexError, Result};
-use crate::models::{Activity, ArtChoice, BandwidthSample, MatchCandidate, ResourceSample, Section, ServerInfo};
+use crate::models::{
+    Activity, ArtChoice, BandwidthSample, MatchCandidate, MediaItem, ResourceSample, Section, ServerInfo,
+};
+use crate::smart::SmartFilter;
 use crate::wire::{
-    ActivityContainer, ArtContainer, BandwidthContainer, Container, MatchContainer, ResourcesContainer,
+    ActivityContainer, ArtContainer, BandwidthContainer, Container, MatchContainer, Metadata, ResourcesContainer,
     ServerInfoContainer, http_client, identify, send, send_json,
 };
+
+/// Field edits sent to `PUT /library/sections/{sectionId}/all`.
+#[derive(Debug, Clone, Default)]
+pub struct FieldEdit {
+    pub value: Option<String>,
+    pub locked: Option<bool>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct FieldEdits {
+    pub title: Option<FieldEdit>,
+    pub title_sort: Option<FieldEdit>,
+    pub original_title: Option<FieldEdit>,
+    pub originally_available_at: Option<FieldEdit>,
+    pub content_rating: Option<FieldEdit>,
+    pub studio: Option<FieldEdit>,
+    pub summary: Option<FieldEdit>,
+    pub tagline: Option<FieldEdit>,
+}
 
 /// Admin client for server stats, activities, scans, artwork, and match fixes.
 #[derive(Clone)]
@@ -210,5 +232,190 @@ impl PlexAdmin {
         )
         .await?;
         Ok(())
+    }
+
+    /// Edit metadata fields and field locks on a movie (`1`), show (`2`), or collection (`18`).
+    pub async fn edit_fields(
+        &self,
+        section_key: &str,
+        item_type: u32,
+        rating_key: &str,
+        edits: &FieldEdits,
+    ) -> Result<()> {
+        let mut q: Vec<(String, String)> = vec![
+            ("type".to_owned(), item_type.to_string()),
+            ("id".to_owned(), rating_key.to_owned()),
+        ];
+        let mut push_field = |name: &str, edit: &Option<FieldEdit>| {
+            if let Some(e) = edit {
+                if let Some(v) = &e.value {
+                    q.push((format!("{name}.value"), v.clone()));
+                }
+                if let Some(locked) = e.locked {
+                    q.push((format!("{name}.locked"), if locked { "1" } else { "0" }.to_owned()));
+                }
+            }
+        };
+        push_field("title", &edits.title);
+        push_field("titleSort", &edits.title_sort);
+        push_field("originalTitle", &edits.original_title);
+        push_field("originallyAvailableAt", &edits.originally_available_at);
+        push_field("contentRating", &edits.content_rating);
+        push_field("studio", &edits.studio);
+        push_field("summary", &edits.summary);
+        push_field("tagline", &edits.tagline);
+
+        send(
+            self.request(Method::PUT, &format!("/library/sections/{section_key}/all")).query(&q),
+            "edit fields",
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Add/remove tags (`genre`, `label`, `collection`, `mood`) and set the group lock.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn edit_tags(
+        &self,
+        section_key: &str,
+        item_type: u32,
+        rating_key: &str,
+        tag_kind: &str,
+        add: &[String],
+        remove: &[String],
+        locked: bool,
+    ) -> Result<()> {
+        let mut q: Vec<(String, String)> = vec![
+            ("type".to_owned(), item_type.to_string()),
+            ("id".to_owned(), rating_key.to_owned()),
+            (format!("{tag_kind}.locked"), if locked { "1" } else { "0" }.to_owned()),
+        ];
+        for (i, tag) in add.iter().enumerate() {
+            q.push((format!("{tag_kind}[{i}].tag.tag"), tag.clone()));
+        }
+        if !remove.is_empty() {
+            q.push((format!("{tag_kind}[].tag.tag-"), remove.join(",")));
+        }
+
+        send(
+            self.request(Method::PUT, &format!("/library/sections/{section_key}/all")).query(&q),
+            "edit tags",
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Upload a poster image from raw bytes (`POST /library/metadata/{id}/posters`).
+    pub async fn upload_poster(&self, rating_key: &str, bytes: Vec<u8>) -> Result<()> {
+        send(
+            self.request(Method::POST, &format!("/library/metadata/{rating_key}/posters")).body(bytes),
+            "upload poster",
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Upload a background/backdrop image from raw bytes (`POST /library/metadata/{id}/arts`).
+    pub async fn upload_art(&self, rating_key: &str, bytes: Vec<u8>) -> Result<()> {
+        send(
+            self.request(Method::POST, &format!("/library/metadata/{rating_key}/arts")).body(bytes),
+            "upload backdrop",
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Set a poster from a URL (`POST /library/metadata/{id}/posters?url=...`).
+    pub async fn poster_from_url(&self, rating_key: &str, url: &str) -> Result<()> {
+        send(
+            self.request(Method::POST, &format!("/library/metadata/{rating_key}/posters")).query(&[("url", url)]),
+            "poster from url",
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Set a background/backdrop from a URL (`POST /library/metadata/{id}/arts?url=...`).
+    pub async fn art_from_url(&self, rating_key: &str, url: &str) -> Result<()> {
+        send(
+            self.request(Method::POST, &format!("/library/metadata/{rating_key}/arts")).query(&[("url", url)]),
+            "backdrop from url",
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Create a smart collection in Plex.
+    pub async fn create_smart_collection(
+        &self,
+        section_key: &str,
+        machine_id: &str,
+        title: &str,
+        filter: &SmartFilter,
+    ) -> Result<()> {
+        let uri = filter.to_plex_uri(machine_id, section_key);
+        send(
+            self.request(Method::POST, "/library/collections").query(&[
+                ("type", filter.lib_type.max(1).to_string()),
+                ("title", title.to_owned()),
+                ("smart", "1".to_owned()),
+                ("sectionId", section_key.to_owned()),
+                ("uri", uri),
+            ]),
+            "create smart collection",
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Update an existing smart collection's filter URI.
+    pub async fn update_smart_filters(
+        &self,
+        collection_key: &str,
+        section_key: &str,
+        machine_id: &str,
+        filter: &SmartFilter,
+    ) -> Result<()> {
+        let uri = filter.to_plex_uri(machine_id, section_key);
+        send(
+            self.request(Method::PUT, &format!("/library/collections/{collection_key}/items"))
+                .query(&[("uri", uri)]),
+            "update smart filters",
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Promote or unpromote a collection on Plex Home.
+    pub async fn promote_to_home(&self, section_key: &str, collection_key: &str, promote: bool) -> Result<()> {
+        send(
+            self.request(Method::POST, &format!("/hubs/sections/{section_key}/manage")).query(&[
+                ("metadataItemId", collection_key),
+                ("promotedToOwnHome", if promote { "1" } else { "0" }),
+            ]),
+            "promote collection",
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Run a live filter preview against `/library/sections/{id}/all` returning `(totalSize, preview_items)`.
+    pub async fn filter_preview(
+        &self,
+        section_key: &str,
+        filter: &SmartFilter,
+        limit: u32,
+    ) -> Result<(u32, Vec<MediaItem>)> {
+        let qs = filter.to_query_string();
+        let path = format!("/library/sections/{section_key}/all?{qs}&X-Plex-Container-Start=0&X-Plex-Container-Size={limit}");
+        let r: Container = send_json(self.request(Method::GET, &path), "filter preview").await?;
+        let total = r.media_container.total_size.unwrap_or(0);
+        let items = r
+            .media_container
+            .metadata
+            .into_iter()
+            .filter_map(Metadata::into_media_item)
+            .collect();
+        Ok((total, items))
     }
 }

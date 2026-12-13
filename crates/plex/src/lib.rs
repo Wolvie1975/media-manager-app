@@ -5,10 +5,11 @@ pub mod admin;
 pub mod client;
 pub mod error;
 pub mod models;
+pub mod smart;
 mod wire;
 
 pub use account::{DEFAULT_ACCOUNT_URL, PlexAccount};
-pub use admin::PlexAdmin;
+pub use admin::{FieldEdit, FieldEdits, PlexAdmin};
 pub use client::PlexClient;
 pub use error::{PlexError, Result};
 pub use models::{
@@ -16,6 +17,7 @@ pub use models::{
     Identity, LibrarySort, MatchCandidate, MediaExtra, MediaFileInfo, MediaItem, MediaKind, MovieDetail, Person, Pin,
     PlayState, ResourceSample, SeasonInfo, Section, ServerInfo, Session, TagSuggestion,
 };
+pub use smart::{FilterField, FilterGroup, FilterOp, FilterRule, MatchMode, SmartFilter, SmartSort};
 
 #[cfg(test)]
 mod tests {
@@ -245,6 +247,64 @@ mod tests {
         assert_eq!(id.machine_identifier, "m1");
         assert!(id.claimed);
         server.await.unwrap();
+    }
+
+    #[test]
+    fn smart_filter_round_trip_and_human_line() {
+        let filter = SmartFilter {
+            lib_type: 1,
+            mode: MatchMode::All,
+            rules: vec![
+                FilterRule {
+                    field: FilterField::Director,
+                    op: FilterOp::Is,
+                    value: "Ana Marsh".to_owned(),
+                },
+                FilterRule {
+                    field: FilterField::Year,
+                    op: FilterOp::After,
+                    value: "2015".to_owned(),
+                },
+                FilterRule {
+                    field: FilterField::Unwatched,
+                    op: FilterOp::IsTrue,
+                    value: String::new(),
+                },
+            ],
+            nested: Some(FilterGroup {
+                mode: MatchMode::Any,
+                rules: vec![
+                    FilterRule {
+                        field: FilterField::Genre,
+                        op: FilterOp::Is,
+                        value: "Drama".to_owned(),
+                    },
+                    FilterRule {
+                        field: FilterField::Genre,
+                        op: FilterOp::Is,
+                        value: "Sci-Fi".to_owned(),
+                    },
+                ],
+            }),
+            sort: SmartSort::Year,
+            descending: true,
+            limit: Some(25),
+        };
+
+        let uri = filter.to_plex_uri("mach1", "1");
+        let parsed = SmartFilter::from_plex_uri(&uri).expect("should parse round trip");
+        assert_eq!(parsed.lib_type, 1);
+        assert_eq!(parsed.rules.len(), 3);
+        assert_eq!(parsed.nested.as_ref().unwrap().mode, MatchMode::Any);
+        assert_eq!(parsed.nested.as_ref().unwrap().rules.len(), 2);
+        assert_eq!(parsed.sort, SmartSort::Year);
+        assert!(parsed.descending);
+        assert_eq!(parsed.limit, Some(25));
+
+        let human = parsed.to_human_line();
+        assert!(human.contains("Director is Ana Marsh"));
+        assert!(human.contains("Year is after 2015"));
+        assert!(human.contains("Unwatched"));
     }
 
     /// Live smoke test against a real Plex server.
