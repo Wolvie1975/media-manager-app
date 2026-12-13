@@ -191,6 +191,7 @@ impl LibraryController {
 
     pub fn set_subtab(&mut self, tab: i32, app: &AppWindow, ui_weak: Weak<AppWindow>) {
         self.subtab = tab;
+        app.set_lib_detail_mode(0);
         if let Ok(mut cfg) = self.hub_config.write() {
             cfg.last_library_tab = Some(tab.clamp(0, 2) as u8);
             let _ = cfg.save();
@@ -202,6 +203,7 @@ impl LibraryController {
 
     pub fn set_segment(&mut self, seg: i32, app: &AppWindow, ui_weak: Weak<AppWindow>) {
         self.segment = seg;
+        app.set_lib_detail_mode(0);
         self.load_active_view(app, ui_weak);
     }
 
@@ -514,6 +516,7 @@ impl LibraryController {
                 if let Some(app) = ui_weak.upgrade() {
                     crate::with_library(|c| {
                         app.set_br_loading(false);
+                        app.set_lib_detail_mode(0);
                         c.segment = 1;
                         app.set_lib_segment(1);
                         c.browse.items = items;
