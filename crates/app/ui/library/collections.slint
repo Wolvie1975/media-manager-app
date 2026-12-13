@@ -69,26 +69,31 @@ export component CollectionsGrid inherits Rectangle {
             }
         }
 
-        if root.collections.length > 0: Flickable {
+        if root.collections.length > 0: flick := Flickable {
             vertical-stretch: 1;
             content-height: c-grid.preferred-height;
+            content-width: grid-w;
+
+            property <length> grid-w: Math.max(400px, root.width - 40px);
+            property <length> col-gap: 14px;
+            property <int> cols: Math.max(4, Math.floor((grid-w + col-gap) / (172px + col-gap)));
+            property <length> card-w: (grid-w - (cols - 1) * col-gap) / cols;
+            property <int> rows: Math.ceil(root.collections.length / cols);
 
             c-grid := VerticalLayout {
+                width: flick.grid-w;
                 spacing: 16px;
 
-                for row-idx in [0, 1, 2, 3, 4, 5, 6, 7]: HorizontalLayout {
-                    spacing: 14px;
+                for row-idx in flick.rows: HorizontalLayout {
+                    spacing: flick.col-gap;
                     alignment: start;
-                    visible: row-idx * 6 < root.collections.length;
 
-                    for col-idx in [0, 1, 2, 3, 4, 5]: PosterCard {
-                        horizontal-stretch: 1;
-                        preferred-width: 165px;
-                        max-width: 185px;
-                        opacity: (row-idx * 6 + col-idx < root.collections.length) ? 1.0 : 0.0;
-                        item: root.collections[Math.min(row-idx * 6 + col-idx, Math.max(0, root.collections.length - 1))];
+                    for col-idx in flick.cols: PosterCard {
+                        width: flick.card-w;
+                        opacity: (row-idx * flick.cols + col-idx < root.collections.length) ? 1.0 : 0.0;
+                        item: root.collections[Math.min(row-idx * flick.cols + col-idx, Math.max(0, root.collections.length - 1))];
                         clicked(id) => {
-                            if row-idx * 6 + col-idx < root.collections.length {
+                            if row-idx * flick.cols + col-idx < root.collections.length {
                                 root.open-collection(id);
                             }
                         }
