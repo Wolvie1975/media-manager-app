@@ -1,3 +1,5 @@
 /target/
 /release/
+/releases/*.rpm
+/releases/SHA256SUMS
 Cargo.lock

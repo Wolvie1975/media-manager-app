@@ -8,11 +8,12 @@ cargo build --release -p media-manager
 rm -f target/generate-rpm/media-manager-*.rpm
 cargo generate-rpm -p crates/app
 
-mkdir -p release
-rm -f release/media-manager*.rpm release/SHA256SUMS
-cp target/generate-rpm/media-manager-*.rpm release/
-(cd release && sha256sum media-manager*.rpm > SHA256SUMS)
+mkdir -p releases
+rm -rf release
+rm -f releases/media-manager*.rpm releases/SHA256SUMS
+cp target/generate-rpm/media-manager-*.rpm releases/
+(cd releases && sha256sum media-manager*.rpm > SHA256SUMS)
 
 echo
-echo "RPM package built:"
-ls -1 release/media-manager*.rpm release/SHA256SUMS
+echo "RPM package built (see releases/INSTALL_FEDORA.md):"
+ls -1 releases/media-manager*.rpm releases/SHA256SUMS
