@@ -11,11 +11,13 @@ repository = "https://github.com/Wolvie1975/media-manager-app"
 [workspace.dependencies]
 anyhow = "1.0.105"
 ferry-core = { git = "https://github.com/Wolvie1975/media-downloader-app.git", rev = "5761a52cdb2396fe65b56895d488f6b68f44409f" }
+reqwest = { version = "0.13", default-features = false, features = ["json", "query", "rustls", "http2"] }
 serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0"
 slint = { version = "1.19.1", features = ["renderer-software"] }
 slint-build = "1.19.1"
 thiserror = "2.0.21"
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
 tracing = "0.1.44"
 
 [profile.release]
