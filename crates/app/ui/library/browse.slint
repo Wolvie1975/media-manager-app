@@ -1,0 +1,244 @@
+import { Theme } from "../theme.slint";
+import { PosterCard, PosterCardData } from "poster_card.slint";
+
+export struct LetterBucket {
+    letter: string,
+    count: int,
+    active: bool,
+}
+
+export component LibraryBrowse inherits Rectangle {
+    in property <string> headline: "12 random titles";
+    in property <string> subheadline: "";
+    in property <bool> is-all-mode: true;
+    in-out property <bool> unwatched-only: false;
+    in property <string> sort-label: "Title";
+    in property <bool> loading: false;
+    in property <bool> can-load-more: false;
+    in property <[LetterBucket]> letters;
+    in property <[PosterCardData]> items;
+
+    callback shuffle();
+    callback toggle-unwatched();
+    callback cycle-sort();
+    callback select-letter(string);
+    callback load-more();
+    callback card-clicked(string);
+
+    background: Theme.bg;
+
+    VerticalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        padding-top: 8px;
+        padding-bottom: 16px;
+        spacing: 12px;
+
+        // Top controls bar
+        HorizontalLayout {
+            alignment: space-between;
+            height: 34px;
+
+            HorizontalLayout {
+                spacing: 10px;
+                Text {
+                    text: root.headline;
+                    color: Theme.text;
+                    font-size: 13px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                if root.subheadline != "": Text {
+                    text: root.subheadline;
+                    color: Theme.muted;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+
+                if root.is-all-mode: Rectangle {
+                    height: 32px;
+                    border-radius: 16px;
+                    background: Theme.warm;
+                    border-width: 1px;
+                    border-color: Theme.accent;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.shuffle(); } }
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        Text { text: "↻ Shuffle"; color: Theme.accent; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                    }
+                }
+
+                Rectangle {
+                    height: 32px;
+                    border-radius: 16px;
+                    background: root.unwatched-only ? Theme.warm : Theme.panel;
+                    border-width: 1px;
+                    border-color: root.unwatched-only ? Theme.accent : Theme.line;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.toggle-unwatched(); } }
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        Text {
+                            text: "Unwatched only";
+                            color: root.unwatched-only ? Theme.accent : Theme.text;
+                            font-size: 12px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: 32px;
+                    border-radius: 16px;
+                    background: Theme.panel;
+                    border-width: 1px;
+                    border-color: Theme.line;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.cycle-sort(); } }
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        Text {
+                            text: "Sort: " + root.sort-label + " ▾";
+                            color: Theme.text;
+                            font-size: 12px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+
+        // A-Z Bar
+        Rectangle {
+            height: 46px;
+            border-radius: Theme.radius;
+            background: Theme.panel;
+            border-width: 1px;
+            border-color: Theme.line;
+
+            HorizontalLayout {
+                padding: 4px;
+                spacing: 2px;
+
+                Rectangle {
+                    width: 72px;
+                    border-radius: 6px;
+                    background: root.is-all-mode ? Theme.warm : transparent;
+                    border-width: root.is-all-mode ? 1px : 0px;
+                    border-color: Theme.accent;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.select-letter(""); } }
+                    VerticalLayout {
+                        alignment: center;
+                        Text { text: "All"; color: root.is-all-mode ? Theme.accent : Theme.text; font-size: 12px; font-weight: 700; horizontal-alignment: center; }
+                        Text { text: "12 random"; color: Theme.muted; font-size: 9px; horizontal-alignment: center; }
+                    }
+                }
+
+                for bucket in root.letters: Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: 6px;
+                    background: bucket.active ? Theme.warm : transparent;
+                    border-width: bucket.active ? 1px : 0px;
+                    border-color: Theme.accent;
+                    opacity: bucket.count > 0 ? 1.0 : 0.35;
+
+                    TouchArea {
+                        mouse-cursor: bucket.count > 0 ? pointer : default;
+                        clicked => {
+                            if bucket.count > 0 {
+                                root.select-letter(bucket.letter);
+                            }
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        Text {
+                            text: bucket.letter;
+                            color: bucket.active ? Theme.accent : Theme.text;
+                            font-size: 11px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                        }
+                        Text {
+                            text: bucket.count;
+                            color: Theme.muted;
+                            font-size: 9px;
+                            horizontal-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.loading && root.items.length == 0: Rectangle {
+            vertical-stretch: 1;
+            Text {
+                text: "Loading titles…";
+                color: Theme.muted;
+                font-size: 13px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        // 6-column grid
+        if root.items.length > 0: Flickable {
+            vertical-stretch: 1;
+            content-height: br-grid.preferred-height;
+
+            br-grid := VerticalLayout {
+                spacing: 16px;
+
+                for row-idx in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]: HorizontalLayout {
+                    spacing: 14px;
+                    visible: row-idx * 6 < root.items.length;
+
+                    for col-idx in [0, 1, 2, 3, 4, 5]: PosterCard {
+                        horizontal-stretch: 1;
+                        preferred-width: 0;
+                        card-height: 210px;
+                        opacity: (row-idx * 6 + col-idx < root.items.length) ? 1.0 : 0.0;
+                        item: root.items[Math.min(row-idx * 6 + col-idx, Math.max(0, root.items.length - 1))];
+                        clicked(id) => {
+                            if row-idx * 6 + col-idx < root.items.length {
+                                root.card-clicked(id);
+                            }
+                        }
+                    }
+                }
+
+                if root.can-load-more: HorizontalLayout {
+                    alignment: center;
+                    padding-top: 8px;
+                    Rectangle {
+                        height: 34px;
+                        border-radius: 6px;
+                        background: Theme.panel;
+                        border-width: 1px;
+                        border-color: Theme.line-strong;
+                        TouchArea { mouse-cursor: pointer; clicked => { root.load-more(); } }
+                        HorizontalLayout {
+                            padding-left: 18px;
+                            padding-right: 18px;
+                            Text {
+                                text: root.loading ? "Loading…" : "Load more (60 per page)";
+                                color: Theme.text;
+                                font-size: 12px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

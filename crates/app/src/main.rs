@@ -253,6 +253,98 @@ fn wire_library_and_settings_callbacks(
         }
     });
 
+    // Library PR1: SubBar, Overview, Browse
+    let w = ui.as_weak();
+    ui.on_lib_subtab_changed(move |tab| {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.set_subtab(tab, &app, w));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_lib_segment_changed(move |seg| {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.set_segment(seg, &app, w));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_lib_cycle_section(move || {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.cycle_section(&app, w));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_lib_search_submitted(move |q| {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.search_library(q.into(), &app, w));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_br_shuffle(move || {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.browse_shuffle(&app, w));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_br_toggle_unwatched(move || {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.browse_toggle_unwatched(&app, w));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_br_cycle_sort(move || {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.browse_cycle_sort(&app, w));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_br_select_letter(move |ch| {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.browse_select_letter(ch.into(), &app, w));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_br_load_more(move || {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.browse_load_more(&app, w));
+        }
+    });
+
+    // Clicking a poster card in Overview/Browse will open Movie/Show detail in PR2;
+    // for now, jump to Manage with that item selected if present.
+    let w = ui.as_weak();
+    ui.on_lib_card_clicked(move |id| {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            let id_str: String = id.into();
+            with_library(|c| {
+                if let Some(pos) = c.items.iter().position(|i| i.id == id_str) {
+                    c.segment = 2;
+                    app.set_lib_segment(2);
+                    c.selected_idx = Some(pos);
+                    c.sync_items_ui(&app);
+                    c.load_selected_detail(&app, w);
+                }
+            });
+        }
+    });
+
     // Settings
     let w = ui.as_weak();
     let rt_pin = runtime.clone();

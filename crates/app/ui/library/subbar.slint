@@ -1,0 +1,156 @@
+import { Theme } from "../theme.slint";
+
+export struct SectionChoice {
+    key: string,
+    title: string,
+}
+
+export component LibrarySubBar inherits Rectangle {
+    in-out property <int> active-subtab: 0; // 0: Movies, 1: TV Shows, 2: Collections
+    in-out property <int> active-segment: 0; // 0: Overview, 1: Browse, 2: Manage
+    in property <[SectionChoice]> section-choices;
+    in property <int> selected-section-idx: 0;
+    in-out property <string> search-query: "";
+
+    callback select-subtab(int);
+    callback select-segment(int);
+    callback cycle-section();
+    callback search-submitted(string);
+
+    height: 48px;
+    background: Theme.bg;
+
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        alignment: space-between;
+        spacing: 16px;
+
+        // Left: Movies | TV Shows | Collections + optional section switcher
+        HorizontalLayout {
+            spacing: 20px;
+            alignment: start;
+
+            for tab[idx] in ["MOVIES", "TV SHOWS", "COLLECTIONS"]: VerticalLayout {
+                alignment: center;
+                spacing: 4px;
+
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.active-subtab = idx;
+                        root.select-subtab(idx);
+                    }
+                    Text {
+                        text: tab;
+                        color: root.active-subtab == idx ? Theme.text : Theme.muted;
+                        font-family: Theme.heading;
+                        font-size: 13px;
+                        font-weight: 700;
+                        letter-spacing: 0.6px;
+                    }
+                }
+
+                Rectangle {
+                    height: 2px;
+                    background: root.active-subtab == idx ? Theme.accent : transparent;
+                }
+            }
+
+            if root.section-choices.length > 1: Rectangle {
+                height: 28px;
+                y: 10px;
+                border-radius: 6px;
+                background: Theme.panel;
+                border-width: 1px;
+                border-color: Theme.line-strong;
+
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.cycle-section(); }
+                }
+
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    Text {
+                        text: root.selected-section-idx >= 0 && root.selected-section-idx < root.section-choices.length
+                            ? root.section-choices[root.selected-section-idx].title + " ▾"
+                            : "Section ▾";
+                        color: Theme.text;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
+        // Right: Overview / Browse / Manage segment + Search
+        HorizontalLayout {
+            spacing: 12px;
+            alignment: end;
+
+            if root.active-subtab != 2: Rectangle {
+                height: 32px;
+                y: 8px;
+                border-radius: 8px;
+                background: Theme.panel;
+                border-width: 1px;
+                border-color: Theme.line;
+
+                HorizontalLayout {
+                    padding: 3px;
+                    spacing: 2px;
+
+                    for seg[idx] in ["Overview", "Browse", "Manage"]: Rectangle {
+                        height: 26px;
+                        border-radius: 6px;
+                        background: root.active-segment == idx ? Theme.track : transparent;
+
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.active-segment = idx;
+                                root.select-segment(idx);
+                            }
+                        }
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            Text {
+                                text: seg;
+                                color: root.active-segment == idx ? Theme.text : Theme.muted;
+                                font-size: 12px;
+                                font-weight: root.active-segment == idx ? 600 : 500;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 240px;
+                height: 32px;
+                y: 8px;
+                border-radius: 6px;
+                background: Theme.panel;
+                border-width: 1px;
+                border-color: Theme.line;
+
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+
+                    TextInput {
+                        text <=> root.search-query;
+                        color: Theme.text;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        accepted => { root.search-submitted(self.text); }
+                    }
+                }
+            }
+        }
+    }
+}

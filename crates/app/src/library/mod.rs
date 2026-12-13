@@ -1,13 +1,17 @@
+pub mod browse;
+pub mod overview;
+
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
+use browse::BrowseState;
 use hub_core::HubConfig;
-use plex::{MediaItem, PlexClient, Section};
+use plex::{LibrarySort, MediaItem, PlexClient, Section};
 use slint::{ComponentHandle, ModelRc, VecModel, Weak};
 use tokio::runtime::Runtime;
 
 use crate::{
-    ActivityRow, AppWindow, LibraryItemRow, LibrarySectionRow, MatchOptionRow, PosterOptionRow, format,
+    ActivityRow, AppWindow, LibraryItemRow, LibrarySectionRow, MatchOptionRow, PosterOptionRow, SectionChoice, format,
 };
 
 pub struct LibraryController {
@@ -20,10 +24,23 @@ pub struct LibraryController {
     pub posters: HashMap<String, Vec<u8>>,
     pub selected_idx: Option<usize>,
     pub selected_detail: Option<MediaItem>,
+
+    // PR 1: SubBar, Overview, Browse state
+    pub subtab: i32,  // 0: Movies, 1: TV Shows, 2: Collections
+    pub segment: i32, // 0: Overview, 1: Browse, 2: Manage
+    pub filtered_section_indices: Vec<usize>,
+    pub selected_filtered_idx: usize,
+    pub browse: BrowseState,
 }
 
 impl LibraryController {
     pub fn new(runtime: Arc<Runtime>, hub_config: Arc<RwLock<HubConfig>>) -> Self {
+        let initial_tab = hub_config
+            .read()
+            .ok()
+            .and_then(|c| c.last_library_tab)
+            .map(|t| t as i32)
+            .unwrap_or(0);
         Self {
             runtime,
             hub_config,
@@ -34,13 +51,25 @@ impl LibraryController {
             posters: HashMap::new(),
             selected_idx: None,
             selected_detail: None,
+            subtab: initial_tab,
+            segment: 0,
+            filtered_section_indices: Vec::new(),
+            selected_filtered_idx: 0,
+            browse: BrowseState::default(),
         }
     }
 
-    fn client(&self) -> Option<PlexClient> {
+    pub fn client(&self) -> Option<PlexClient> {
         let cfg = self.hub_config.read().ok()?;
         let (url, token) = cfg.resolve_plex_credentials();
         PlexClient::new(&url?, &token?, &cfg.plex.client_id).ok()
+    }
+
+    pub fn active_section(&self) -> Option<&Section> {
+        self.filtered_section_indices
+            .get(self.selected_filtered_idx)
+            .and_then(|&idx| self.sections.get(idx))
+            .or_else(|| self.sections.get(self.active_section_idx))
     }
 
     pub fn load_sections_and_activities(&mut self, app: &AppWindow, ui_weak: Weak<AppWindow>) {
@@ -57,8 +86,198 @@ impl LibraryController {
                     let weak2 = app.as_weak();
                     crate::with_library(|c| {
                         c.sections = sections;
+                        c.rebuild_filtered_sections(&app);
                         c.sync_sections_and_activities(&app, &activities);
-                        c.load_items(&app, weak2);
+                        c.load_active_view(&app, weak2);
+                    });
+                }
+            });
+        });
+    }
+
+    pub fn rebuild_filtered_sections(&mut self, app: &AppWindow) {
+        let target_kind = if self.subtab == 1 { "show" } else { "movie" };
+        self.filtered_section_indices = self
+            .sections
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.kind == target_kind)
+            .map(|(i, _)| i)
+            .collect();
+
+        let last_key = self
+            .hub_config
+            .read()
+            .ok()
+            .and_then(|c| c.last_library_section_key.clone());
+
+        self.selected_filtered_idx = last_key
+            .and_then(|key| {
+                self.filtered_section_indices
+                    .iter()
+                    .position(|&i| self.sections[i].key == key)
+            })
+            .unwrap_or(0);
+
+        if let Some(&sec_idx) = self.filtered_section_indices.get(self.selected_filtered_idx) {
+            self.active_section_idx = sec_idx;
+        }
+
+        let choices: Vec<SectionChoice> = self
+            .filtered_section_indices
+            .iter()
+            .map(|&i| SectionChoice {
+                key: self.sections[i].key.clone().into(),
+                title: self.sections[i].title.clone().into(),
+            })
+            .collect();
+        app.set_lib_section_choices(ModelRc::new(VecModel::from(choices)));
+        app.set_lib_selected_section_idx(self.selected_filtered_idx as i32);
+    }
+
+    pub fn load_active_view(&mut self, app: &AppWindow, ui_weak: Weak<AppWindow>) {
+        if self.subtab == 2 {
+            return;
+        }
+        match self.segment {
+            0 => {
+                if let (Some(client), Some(sec)) = (self.client(), self.active_section().cloned()) {
+                    let is_tv = sec.kind == "show";
+                    overview::load_overview(&self.runtime, client, sec.key, is_tv, app, ui_weak);
+                }
+            }
+            1 => {
+                if let (Some(client), Some(sec)) = (self.client(), self.active_section().cloned()) {
+                    browse::load_browse(
+                        &self.runtime,
+                        client,
+                        sec.key,
+                        self.browse.letter.clone(),
+                        self.browse.unwatched_only,
+                        self.browse.sort,
+                        self.browse.shuffle_seed,
+                        0,
+                        false,
+                        app,
+                        ui_weak,
+                    );
+                }
+            }
+            _ => self.load_items(app, ui_weak),
+        }
+    }
+
+    pub fn set_subtab(&mut self, tab: i32, app: &AppWindow, ui_weak: Weak<AppWindow>) {
+        self.subtab = tab;
+        if let Ok(mut cfg) = self.hub_config.write() {
+            cfg.last_library_tab = Some(tab.clamp(0, 2) as u8);
+            let _ = cfg.save();
+        }
+        self.rebuild_filtered_sections(app);
+        self.browse.letter = None;
+        self.load_active_view(app, ui_weak);
+    }
+
+    pub fn set_segment(&mut self, seg: i32, app: &AppWindow, ui_weak: Weak<AppWindow>) {
+        self.segment = seg;
+        self.load_active_view(app, ui_weak);
+    }
+
+    pub fn cycle_section(&mut self, app: &AppWindow, ui_weak: Weak<AppWindow>) {
+        if self.filtered_section_indices.len() <= 1 {
+            return;
+        }
+        self.selected_filtered_idx = (self.selected_filtered_idx + 1) % self.filtered_section_indices.len();
+        self.active_section_idx = self.filtered_section_indices[self.selected_filtered_idx];
+        app.set_lib_selected_section_idx(self.selected_filtered_idx as i32);
+
+        if let Some(sec) = self.active_section().cloned()
+            && let Ok(mut cfg) = self.hub_config.write()
+        {
+            cfg.last_library_section_key = Some(sec.key);
+            let _ = cfg.save();
+        }
+        self.load_active_view(app, ui_weak);
+    }
+
+    pub fn browse_shuffle(&mut self, app: &AppWindow, ui_weak: Weak<AppWindow>) {
+        self.browse.shuffle_seed = self.browse.shuffle_seed.wrapping_add(1);
+        self.load_active_view(app, ui_weak);
+    }
+
+    pub fn browse_toggle_unwatched(&mut self, app: &AppWindow, ui_weak: Weak<AppWindow>) {
+        self.browse.unwatched_only = !self.browse.unwatched_only;
+        app.set_br_unwatched(self.browse.unwatched_only);
+        self.load_active_view(app, ui_weak);
+    }
+
+    pub fn browse_cycle_sort(&mut self, app: &AppWindow, ui_weak: Weak<AppWindow>) {
+        self.browse.sort = match self.browse.sort {
+            LibrarySort::Title => LibrarySort::Year,
+            LibrarySort::Year => LibrarySort::DateAdded,
+            LibrarySort::DateAdded => LibrarySort::Rating,
+            LibrarySort::Rating => LibrarySort::Title,
+        };
+        app.set_br_sort_label(self.browse.sort.label().into());
+        if self.browse.letter.is_some() {
+            self.load_active_view(app, ui_weak);
+        }
+    }
+
+    pub fn browse_select_letter(&mut self, ch: String, app: &AppWindow, ui_weak: Weak<AppWindow>) {
+        self.browse.letter = if ch.is_empty() { None } else { Some(ch) };
+        self.load_active_view(app, ui_weak);
+    }
+
+    pub fn browse_load_more(&mut self, app: &AppWindow, ui_weak: Weak<AppWindow>) {
+        if let (Some(client), Some(sec)) = (self.client(), self.active_section().cloned()) {
+            let start = self.browse.items.len() as u32;
+            browse::load_browse(
+                &self.runtime,
+                client,
+                sec.key,
+                self.browse.letter.clone(),
+                self.browse.unwatched_only,
+                self.browse.sort,
+                self.browse.shuffle_seed,
+                start,
+                true,
+                app,
+                ui_weak,
+            );
+        }
+    }
+
+    pub fn search_library(&self, query: String, app: &AppWindow, ui_weak: Weak<AppWindow>) {
+        let q = query.trim().to_owned();
+        if q.is_empty() {
+            return;
+        }
+        let Some(client) = self.client() else {
+            return;
+        };
+        app.set_br_loading(true);
+        self.runtime.spawn(async move {
+            let items = client.search(&q).await.unwrap_or_default();
+            let mut posters = HashMap::new();
+            for item in &items {
+                if let Some(path) = &item.poster
+                    && let Ok(bytes) = client.poster(path, 260).await
+                {
+                    posters.insert(item.id.clone(), bytes);
+                }
+            }
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(app) = ui_weak.upgrade() {
+                    crate::with_library(|c| {
+                        app.set_br_loading(false);
+                        c.segment = 1;
+                        app.set_lib_segment(1);
+                        c.browse.items = items;
+                        c.browse.posters = posters;
+                        c.browse.can_load_more = false;
+                        browse::sync_browse_ui(&c.browse, &app);
+                        app.set_br_headline(format!("Search: “{q}”").into());
                     });
                 }
             });

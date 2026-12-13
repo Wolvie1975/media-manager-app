@@ -90,6 +90,7 @@ pub(crate) struct Directory {
     pub kind: String,
     pub scanned_at: Option<u64>,
     pub refreshing: bool,
+    pub size: Option<u32>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -170,7 +171,11 @@ pub(crate) struct Metadata {
     pub rating_key: String,
     #[serde(rename = "type")]
     pub kind: String,
+    pub subtype: Option<String>,
+    pub extra_type: Option<u32>,
     pub title: String,
+    pub title_sort: Option<String>,
+    pub original_title: Option<String>,
     pub grandparent_title: Option<String>,
     pub parent_index: Option<u32>,
     pub index: Option<u32>,
@@ -182,17 +187,29 @@ pub(crate) struct Metadata {
     pub art: Option<String>,
     pub grandparent_art: Option<String>,
     pub content_rating: Option<String>,
+    pub studio: Option<String>,
+    pub tagline: Option<String>,
+    pub originally_available_at: Option<String>,
+    pub audience_rating: Option<f32>,
+    pub rating: Option<f32>,
     pub added_at: Option<i64>,
     pub last_viewed_at: Option<i64>,
     pub summary: Option<String>,
     pub guid: Option<String>,
+    pub content: Option<String>,
     pub leaf_count: Option<u32>,
     pub viewed_leaf_count: Option<u32>,
     pub view_count: Option<u32>,
     #[serde(default, deserialize_with = "opt_u32_flex")]
     pub child_count: Option<u32>,
+    #[serde(default, deserialize_with = "opt_bool_flex")]
+    pub smart: Option<bool>,
     #[serde(rename = "Media")]
     pub media: Vec<Media>,
+    #[serde(rename = "Location")]
+    pub location: Vec<Location>,
+    #[serde(rename = "Field")]
+    pub field: Vec<FieldLock>,
     #[serde(rename = "Player")]
     pub player: Option<Player>,
     #[serde(rename = "User")]
@@ -201,14 +218,39 @@ pub(crate) struct Metadata {
     pub session_key: Option<String>,
     #[serde(rename = "Genre")]
     pub genre: Vec<Tag>,
+    #[serde(rename = "Director")]
+    pub director: Vec<Tag>,
+    #[serde(rename = "Writer")]
+    pub writer: Vec<Tag>,
+    #[serde(rename = "Label")]
+    pub label: Vec<Tag>,
+    #[serde(rename = "Collection")]
+    pub collection: Vec<Tag>,
+    #[serde(rename = "Mood")]
+    pub mood: Vec<Tag>,
     #[serde(rename = "Role")]
     pub role: Vec<Tag>,
 }
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
+pub(crate) struct Location {
+    pub path: String,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub(crate) struct FieldLock {
+    pub name: String,
+    pub locked: bool,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
 pub(crate) struct Tag {
     pub tag: String,
+    pub role: Option<String>,
+    pub thumb: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -305,8 +347,8 @@ impl Metadata {
         let extra = MediaExtra {
             art,
             year: self.year,
-            genres: self.genre.into_iter().map(|g| g.tag).filter(|s| !s.is_empty()).take(3).collect(),
-            cast: self.role.into_iter().map(|r| r.tag).filter(|s| !s.is_empty()).take(2).collect(),
+            genres: self.genre.into_iter().map(|g| g.tag).filter(|s| !s.is_empty()).collect(),
+            cast: self.role.into_iter().map(|r| r.tag).filter(|s| !s.is_empty()).take(4).collect(),
             content_rating: self.content_rating.filter(|s| !s.is_empty()),
             added_at: self.added_at,
             last_viewed_at: self.last_viewed_at,
@@ -316,6 +358,18 @@ impl Metadata {
             child_count: self.child_count,
             guid: self.guid.filter(|s| !s.is_empty()),
             files,
+            locations: self.location.into_iter().map(|l| l.path).filter(|s| !s.is_empty()).collect(),
+            studio: self.studio.filter(|s| !s.is_empty()),
+            tagline: self.tagline.filter(|s| !s.is_empty()),
+            original_title: self.original_title.filter(|s| !s.is_empty()),
+            title_sort: self.title_sort.filter(|s| !s.is_empty()),
+            originally_available_at: self.originally_available_at.filter(|s| !s.is_empty()),
+            audience_rating: self.audience_rating,
+            rating: self.rating,
+            labels: self.label.into_iter().map(|l| l.tag).filter(|s| !s.is_empty()).collect(),
+            collections: self.collection.into_iter().map(|c| c.tag).filter(|s| !s.is_empty()).collect(),
+            moods: self.mood.into_iter().map(|m| m.tag).filter(|s| !s.is_empty()).collect(),
+            locked_fields: self.field.into_iter().filter(|f| f.locked).map(|f| f.name).collect(),
         };
         Some(MediaItem {
             id: self.rating_key,
@@ -391,6 +445,30 @@ where
         opt.and_then(|v| match v {
             Flex::Num(n) => u32::try_from(n).ok(),
             Flex::Str(s) => s.trim().parse::<u32>().ok(),
+        })
+    })
+}
+
+fn opt_bool_flex<'de, D>(deserializer: D) -> std::result::Result<Option<bool>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Flex {
+        Bool(bool),
+        Num(i64),
+        Str(String),
+    }
+    Option::<Flex>::deserialize(deserializer).map(|opt| {
+        opt.and_then(|v| match v {
+            Flex::Bool(b) => Some(b),
+            Flex::Num(n) => Some(n != 0),
+            Flex::Str(s) => match s.trim().to_ascii_lowercase().as_str() {
+                "1" | "true" | "yes" => Some(true),
+                "0" | "false" | "no" => Some(false),
+                _ => None,
+            },
         })
     })
 }

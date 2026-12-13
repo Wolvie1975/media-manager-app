@@ -29,6 +29,10 @@ pub struct HubConfig {
     pub mappings: Vec<LibraryMapping>,
     /// Titles or rating keys recently imported through Media Hub (for the `VIA HUB` badge).
     pub recent_via_hub: Vec<String>,
+    /// Last selected Library tab (`0` Movies, `1` TV Shows, `2` Collections).
+    pub last_library_tab: Option<u8>,
+    /// Last selected Plex library section key.
+    pub last_library_section_key: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

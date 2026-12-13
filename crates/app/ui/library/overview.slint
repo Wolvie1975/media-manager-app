@@ -1,0 +1,64 @@
+import { Theme } from "../theme.slint";
+import { PosterCardData } from "poster_card.slint";
+import { MediaShelf } from "shelf.slint";
+
+export component LibraryOverview inherits Rectangle {
+    in property <bool> loading: false;
+    in property <bool> is-tv: false;
+    in property <[PosterCardData]> continue-watching;
+    in property <[PosterCardData]> added-this-week;
+    in property <[PosterCardData]> recently-released;
+    in property <[PosterCardData]> start-watching;
+
+    callback card-clicked(string);
+
+    background: Theme.bg;
+
+    if root.loading && root.continue-watching.length == 0 && root.added-this-week.length == 0: Text {
+        text: "Loading overview…";
+        color: Theme.muted;
+        font-size: 13px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    Flickable {
+        content-height: ov-col.preferred-height;
+
+        ov-col := VerticalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-top: 8px;
+            padding-bottom: 24px;
+            spacing: 20px;
+
+            MediaShelf {
+                title: "CONTINUE WATCHING";
+                subtitle: "view only, no playback";
+                items: root.continue-watching;
+                card-clicked(id) => { root.card-clicked(id); }
+            }
+
+            MediaShelf {
+                title: "ADDED THIS WEEK";
+                subtitle: root.added-this-week.length + " items";
+                items: root.added-this-week;
+                card-clicked(id) => { root.card-clicked(id); }
+            }
+
+            MediaShelf {
+                title: "RECENTLY RELEASED";
+                subtitle: "by release date";
+                items: root.recently-released;
+                card-clicked(id) => { root.card-clicked(id); }
+            }
+
+            if root.is-tv: MediaShelf {
+                title: "START WATCHING";
+                subtitle: "weekly random pick";
+                items: root.start-watching;
+                card-clicked(id) => { root.card-clicked(id); }
+            }
+        }
+    }
+}

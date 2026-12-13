@@ -12,8 +12,9 @@ pub use admin::PlexAdmin;
 pub use client::PlexClient;
 pub use error::{PlexError, Result};
 pub use models::{
-    Activity, ArtChoice, BandwidthSample, DiscoveredServer, EpisodeInfo, Identity, MatchCandidate, MediaExtra,
-    MediaFileInfo, MediaItem, MediaKind, Pin, PlayState, ResourceSample, SeasonInfo, Section, ServerInfo, Session,
+    Activity, ArtChoice, BandwidthSample, CollectionInfo, DiscoveredServer, EpisodeInfo, ExtraItem, ExtraKind,
+    Identity, LibrarySort, MatchCandidate, MediaExtra, MediaFileInfo, MediaItem, MediaKind, MovieDetail, Person, Pin,
+    PlayState, ResourceSample, SeasonInfo, Section, ServerInfo, Session, TagSuggestion,
 };
 
 #[cfg(test)]

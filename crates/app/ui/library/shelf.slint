@@ -1,0 +1,87 @@
+import { Theme } from "../theme.slint";
+import { PosterCard, PosterCardData } from "poster_card.slint";
+
+export component MediaShelf inherits VerticalLayout {
+    in property <string> title;
+    in property <string> subtitle: "";
+    in property <[PosterCardData]> items;
+    callback card-clicked(string);
+
+    spacing: 10px;
+    visible: root.items.length > 0;
+
+    HorizontalLayout {
+        alignment: space-between;
+        height: 22px;
+
+        HorizontalLayout {
+            spacing: 10px;
+            Text {
+                text: root.title;
+                color: Theme.text;
+                font-size: 12px;
+                font-weight: 700;
+                letter-spacing: 0.7px;
+                vertical-alignment: center;
+            }
+            if root.subtitle != "": Text {
+                text: root.subtitle;
+                color: Theme.muted;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            Rectangle {
+                width: 24px;
+                height: 22px;
+                border-radius: 4px;
+                background: Theme.panel;
+                border-width: 1px;
+                border-color: Theme.line;
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        flick.content-x = Math.min(0px, flick.content-x + 420px);
+                    }
+                }
+                Text { text: "‹"; color: Theme.text; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; }
+            }
+            Rectangle {
+                width: 24px;
+                height: 22px;
+                border-radius: 4px;
+                background: Theme.panel;
+                border-width: 1px;
+                border-color: Theme.line;
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        flick.content-x = Math.max(-(shelf-row.preferred-width - flick.width), flick.content-x - 420px);
+                    }
+                }
+                Text { text: "›"; color: Theme.text; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; }
+            }
+        }
+    }
+
+    flick := Flickable {
+        height: 246px;
+        content-width: shelf-row.preferred-width;
+        content-height: 246px;
+
+        shelf-row := HorizontalLayout {
+            spacing: 14px;
+            alignment: start;
+
+            for item in root.items: PosterCard {
+                width: 136px;
+                card-height: 196px;
+                item: item;
+                clicked(id) => { root.card-clicked(id); }
+            }
+        }
+    }
+}

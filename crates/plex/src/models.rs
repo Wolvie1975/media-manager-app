@@ -48,8 +48,36 @@ pub struct MediaFileInfo {
     pub audio_channels: Option<u32>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LibrarySort {
+    Title,
+    Year,
+    DateAdded,
+    Rating,
+}
+
+impl LibrarySort {
+    pub fn plex_sort(self) -> &'static str {
+        match self {
+            Self::Title => "titleSort",
+            Self::Year => "year:desc",
+            Self::DateAdded => "addedAt:desc",
+            Self::Rating => "rating:desc",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Title => "Title",
+            Self::Year => "Year",
+            Self::DateAdded => "Date added",
+            Self::Rating => "Rating",
+        }
+    }
+}
+
 /// Extended metadata for library browsing and detail views.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct MediaExtra {
     pub art: Option<String>,
     pub year: Option<u32>,
@@ -64,6 +92,18 @@ pub struct MediaExtra {
     pub child_count: Option<u32>,
     pub guid: Option<String>,
     pub files: Vec<MediaFileInfo>,
+    pub locations: Vec<String>,
+    pub studio: Option<String>,
+    pub tagline: Option<String>,
+    pub original_title: Option<String>,
+    pub title_sort: Option<String>,
+    pub originally_available_at: Option<String>,
+    pub audience_rating: Option<f32>,
+    pub rating: Option<f32>,
+    pub labels: Vec<String>,
+    pub collections: Vec<String>,
+    pub moods: Vec<String>,
+    pub locked_fields: Vec<String>,
 }
 
 /// One movie, show, or episode from Plex.
@@ -163,6 +203,79 @@ pub struct ArtChoice {
     pub thumb: Option<String>,
     pub selected: bool,
     pub provider: Option<String>,
+}
+
+/// Summary of a Plex collection in a library section.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CollectionInfo {
+    pub rating_key: String,
+    pub title: String,
+    pub title_sort: Option<String>,
+    pub child_count: u32,
+    pub watched_count: u32,
+    pub smart: bool,
+    pub content: Option<String>,
+    pub content_rating: Option<String>,
+    pub thumb: Option<String>,
+    pub summary: Option<String>,
+    pub min_year: Option<i32>,
+    pub max_year: Option<i32>,
+    pub total_duration_ms: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ExtraKind {
+    Trailer,
+    BehindTheScenes,
+    Interview,
+    Featurette,
+    DeletedScene,
+    Short,
+    Other,
+}
+
+impl ExtraKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Trailer => "Trailer",
+            Self::BehindTheScenes => "Behind the scenes",
+            Self::Interview => "Interview",
+            Self::Featurette => "Featurette",
+            Self::DeletedScene => "Deleted scene",
+            Self::Short => "Short",
+            Self::Other => "Extra",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExtraItem {
+    pub item: MediaItem,
+    pub kind: ExtraKind,
+    pub duration_ms: Option<u64>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Person {
+    pub name: String,
+    pub role: Option<String>,
+    pub thumb: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MovieDetail {
+    pub item: MediaItem,
+    pub tagline: Option<String>,
+    pub studio: Option<String>,
+    pub directors: Vec<String>,
+    pub writers: Vec<String>,
+    pub cast: Vec<Person>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct TagSuggestion {
+    pub key: String,
+    pub title: String,
 }
 
 /// A candidate returned by `/library/metadata/{id}/matches` for fixing a match.

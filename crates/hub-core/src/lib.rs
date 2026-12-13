@@ -1,6 +1,7 @@
 //! Core state, configuration, pollers, "in Plex?" matching, and scan-after-copy orchestration.
 
 pub mod config;
+pub mod library_state;
 pub mod matcher;
 pub mod poller;
 pub mod scan;
@@ -8,6 +9,10 @@ pub mod state;
 
 pub use config::{ConfigError, HubConfig, HubSecrets, LibraryMapping, PlexConfig};
 pub use ferry_core;
+pub use library_state::{
+    CollectionOrder, LibrarySegment, LibraryTab, LibraryUiState, random_offsets, rebuild_collection_items,
+    weekly_shuffle_seed,
+};
 pub use matcher::{InPlexStatus, ParsedName, PlexLibraryIndex, normalize_title, parse_remote_name};
 pub use plex;
 pub use poller::{PollerHandle, filter_last_seven_days, library_free_space, spawn_home_pollers};
@@ -130,5 +135,40 @@ mod tests {
         assert_eq!(index.check("Season 02", Some("Salt & Signal (2024)")), InPlexStatus::NotInPlex);
         assert_eq!(index.check("Salt.and.Signal.S01E05.1080p.mkv", None), InPlexStatus::InLibrary);
         assert_eq!(index.check("Salt.and.Signal.S01E06.1080p.mkv", None), InPlexStatus::NotInPlex);
+    }
+
+    #[test]
+    fn random_offsets_are_unique_and_bounded() {
+        let picks = random_offsets(100, 12, 42);
+        assert_eq!(picks.len(), 12);
+        assert!(picks.iter().all(|&p| p < 100));
+        let uniq: std::collections::HashSet<u32> = picks.into_iter().collect();
+        assert_eq!(uniq.len(), 12);
+
+        assert_eq!(random_offsets(5, 12, 1).len(), 5);
+        assert!(random_offsets(0, 12, 1).is_empty());
+    }
+
+    #[test]
+    fn rebuild_collection_items_orders_and_finds_up_next() {
+        let mk = |id: &str, title: &str, year: u32| MediaItem {
+            id: id.to_owned(),
+            kind: MediaKind::Movie,
+            title: title.to_owned(),
+            subtitle: None,
+            episode_label: None,
+            duration_ms: None,
+            resume_ms: None,
+            poster: None,
+            summary: None,
+            extra: MediaExtra { year: Some(year), ..Default::default() },
+        };
+        let items = vec![mk("1", "Zebra", 2020), mk("2", "Alpha", 2022), mk("3", "Middle", 2019)];
+        let watched: std::collections::HashSet<String> = ["1".to_owned()].into_iter().collect();
+
+        let (ordered, up_next) = rebuild_collection_items(&items, &watched, CollectionOrder::Title, true);
+        assert_eq!(up_next.as_deref(), Some("2"));
+        let titles: Vec<&str> = ordered.iter().map(|i| i.title.as_str()).collect();
+        assert_eq!(titles, ["Alpha", "Middle"]);
     }
 }

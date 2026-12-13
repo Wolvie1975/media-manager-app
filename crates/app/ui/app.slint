@@ -22,6 +22,10 @@ import {
     PosterPickerModal,
 } from "library.slint";
 import { MappingRow, SettingsView, SiteSummaryRow } from "settings.slint";
+import { PosterCardData } from "library/poster_card.slint";
+import { LibrarySubBar, SectionChoice } from "library/subbar.slint";
+import { LibraryOverview } from "library/overview.slint";
+import { LetterBucket, LibraryBrowse } from "library/browse.slint";
 
 export {
     SessionRow,
@@ -41,6 +45,9 @@ export {
     MatchOptionRow,
     MappingRow,
     SiteSummaryRow,
+    PosterCardData,
+    SectionChoice,
+    LetterBucket,
 }
 
 component NavTab inherits Rectangle {
@@ -119,6 +126,7 @@ component StatusPill inherits Rectangle {
 
 export component AppWindow inherits Window {
     title: "Media Hub";
+    icon: @image-url("../../../docs/concepts/icon/app-icon-256.png");
     preferred-width: 1280px;
     preferred-height: 800px;
     min-width: 1024px;
@@ -186,6 +194,28 @@ export component AppWindow inherits Window {
     in property <bool> lib-detail-has-poster: false;
     in property <image> lib-detail-poster;
     in property <string> lib-action-status: "";
+
+    // Library PR1: SubBar, Overview, Browse
+    in-out property <int> lib-subtab: 0;   // 0: Movies, 1: TV Shows, 2: Collections
+    in-out property <int> lib-segment: 0;  // 0: Overview, 1: Browse, 2: Manage
+    in property <[SectionChoice]> lib-section-choices;
+    in property <int> lib-selected-section-idx: 0;
+    in-out property <string> lib-search-query: "";
+    in property <bool> ov-loading: false;
+    in property <bool> ov-is-tv: false;
+    in property <[PosterCardData]> ov-continue;
+    in property <[PosterCardData]> ov-added-week;
+    in property <[PosterCardData]> ov-recently-released;
+    in property <[PosterCardData]> ov-start-watching;
+    in property <string> br-headline: "12 random titles";
+    in property <string> br-subheadline: "";
+    in property <bool> br-is-all: true;
+    in-out property <bool> br-unwatched: false;
+    in property <string> br-sort-label: "Title";
+    in property <bool> br-loading: false;
+    in property <bool> br-can-load-more: false;
+    in property <[LetterBucket]> br-letters;
+    in property <[PosterCardData]> br-items;
 
     // Settings state
     in-out property <string> set-plex-url: "http://192.168.1.100:32400";
@@ -258,6 +288,16 @@ export component AppWindow inherits Window {
     callback lib-open-fix-match();
     callback lib-search-match(string, string);
     callback lib-apply-match(string, string, string);
+    callback lib-subtab-changed(int);
+    callback lib-segment-changed(int);
+    callback lib-cycle-section();
+    callback lib-search-submitted(string);
+    callback lib-card-clicked(string);
+    callback br-shuffle();
+    callback br-toggle-unwatched();
+    callback br-cycle-sort();
+    callback br-select-letter(string);
+    callback br-load-more();
 
     // Settings callbacks
     callback set-start-pin();
@@ -430,37 +470,98 @@ export component AppWindow inherits Window {
                 refresh-remote => { root.gn-refresh-remote(); }
             }
 
-            if root.active-tab == 2: LibraryView {
+            if root.active-tab == 2: VerticalLayout {
                 width: 100%;
                 height: 100%;
-                plex-configured: root.plex-configured;
-                sections: root.lib-sections;
-                activities: root.lib-activities;
-                active-section-title: root.lib-active-section-title;
-                active-filter: root.lib-active-filter;
-                loading: root.lib-loading;
-                items: root.lib-items;
-                has-selected: root.lib-has-selected;
-                detail-title: root.lib-detail-title;
-                detail-meta: root.lib-detail-meta;
-                detail-watched: root.lib-detail-watched;
-                detail-is-watched: root.lib-detail-is-watched;
-                detail-file: root.lib-detail-file;
-                detail-size: root.lib-detail-size;
-                detail-video: root.lib-detail-video;
-                detail-audio: root.lib-detail-audio;
-                detail-has-poster: root.lib-detail-has-poster;
-                detail-poster: root.lib-detail-poster;
-                action-status: root.lib-action-status;
 
-                select-section(i) => { root.lib-select-section(i); }
-                scan-section(i) => { root.lib-scan-section(i); }
-                select-filter(i) => { root.lib-select-filter(i); }
-                select-item(i) => { root.lib-select-item(i); }
-                refresh-metadata => { root.lib-refresh-metadata(); }
-                open-poster-picker => { root.lib-open-poster-picker(); }
-                toggle-watched => { root.lib-toggle-watched(); }
-                open-fix-match => { root.lib-open-fix-match(); }
+                LibrarySubBar {
+                    active-subtab <=> root.lib-subtab;
+                    active-segment <=> root.lib-segment;
+                    section-choices: root.lib-section-choices;
+                    selected-section-idx: root.lib-selected-section-idx;
+                    search-query <=> root.lib-search-query;
+
+                    select-subtab(t) => { root.lib-subtab-changed(t); }
+                    select-segment(s) => { root.lib-segment-changed(s); }
+                    cycle-section => { root.lib-cycle-section(); }
+                    search-submitted(q) => { root.lib-search-submitted(q); }
+                }
+
+                Rectangle { height: 1px; background: Theme.line; }
+
+                if root.lib-subtab == 2: Rectangle {
+                    vertical-stretch: 1;
+                    Text {
+                        text: "Collections grid & detail pages — coming in PR 2";
+                        color: Theme.muted;
+                        font-size: 14px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+
+                if root.lib-subtab != 2 && root.lib-segment == 0: LibraryOverview {
+                    vertical-stretch: 1;
+                    loading: root.ov-loading;
+                    is-tv: root.ov-is-tv;
+                    continue-watching: root.ov-continue;
+                    added-this-week: root.ov-added-week;
+                    recently-released: root.ov-recently-released;
+                    start-watching: root.ov-start-watching;
+                    card-clicked(id) => { root.lib-card-clicked(id); }
+                }
+
+                if root.lib-subtab != 2 && root.lib-segment == 1: LibraryBrowse {
+                    vertical-stretch: 1;
+                    headline: root.br-headline;
+                    subheadline: root.br-subheadline;
+                    is-all-mode: root.br-is-all;
+                    unwatched-only <=> root.br-unwatched;
+                    sort-label: root.br-sort-label;
+                    loading: root.br-loading;
+                    can-load-more: root.br-can-load-more;
+                    letters: root.br-letters;
+                    items: root.br-items;
+
+                    shuffle => { root.br-shuffle(); }
+                    toggle-unwatched => { root.br-toggle-unwatched(); }
+                    cycle-sort => { root.br-cycle-sort(); }
+                    select-letter(ch) => { root.br-select-letter(ch); }
+                    load-more => { root.br-load-more(); }
+                    card-clicked(id) => { root.lib-card-clicked(id); }
+                }
+
+                if root.lib-subtab != 2 && root.lib-segment == 2: LibraryView {
+                    vertical-stretch: 1;
+                    plex-configured: root.plex-configured;
+                    sections: root.lib-sections;
+                    activities: root.lib-activities;
+                    active-section-title: root.lib-active-section-title;
+                    active-filter: root.lib-active-filter;
+                    loading: root.lib-loading;
+                    items: root.lib-items;
+                    has-selected: root.lib-has-selected;
+                    detail-title: root.lib-detail-title;
+                    detail-meta: root.lib-detail-meta;
+                    detail-watched: root.lib-detail-watched;
+                    detail-is-watched: root.lib-detail-is-watched;
+                    detail-file: root.lib-detail-file;
+                    detail-size: root.lib-detail-size;
+                    detail-video: root.lib-detail-video;
+                    detail-audio: root.lib-detail-audio;
+                    detail-has-poster: root.lib-detail-has-poster;
+                    detail-poster: root.lib-detail-poster;
+                    action-status: root.lib-action-status;
+
+                    select-section(i) => { root.lib-select-section(i); }
+                    scan-section(i) => { root.lib-scan-section(i); }
+                    select-filter(i) => { root.lib-select-filter(i); }
+                    select-item(i) => { root.lib-select-item(i); }
+                    refresh-metadata => { root.lib-refresh-metadata(); }
+                    open-poster-picker => { root.lib-open-poster-picker(); }
+                    toggle-watched => { root.lib-toggle-watched(); }
+                    open-fix-match => { root.lib-open-fix-match(); }
+                }
             }
 
             if root.active-tab == 3: SettingsView {
