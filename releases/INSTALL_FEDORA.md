@@ -1,6 +1,6 @@
 # Installing Media Hub on Fedora
 
-This guide covers installing, upgrading, and uninstalling **Media Hub** on Fedora using `media-manager-0.2.1-1.x86_64.rpm`.
+This guide covers installing, upgrading, and uninstalling **Media Hub** on Fedora using `media-manager-0.2.2-1.x86_64.rpm`.
 
 ## What gets installed
 
@@ -18,7 +18,7 @@ Runtime dependencies (`fontconfig`, `libwayland-client`, `libxkbcommon`, `mesa-l
    sha256sum --check --ignore-missing SHA256SUMS
    ```
 
-   Confirm it prints `media-manager-0.2.1-1.x86_64.rpm: OK`.
+   Confirm it prints `media-manager-0.2.2-1.x86_64.rpm: OK`.
 
 2. **Check glibc version** (if installing on a different/older Fedora release):
 
@@ -33,7 +33,7 @@ Runtime dependencies (`fontconfig`, `libwayland-client`, `libxkbcommon`, `mesa-l
 Run from the `releases/` directory (keep the `./` so `dnf` installs the local file):
 
 ```bash
-sudo dnf install ./media-manager-0.2.1-1.x86_64.rpm
+sudo dnf install ./media-manager-0.2.2-1.x86_64.rpm
 ```
 
 After installation, launch **Media Hub** from your application menu or run `media-manager` in a terminal.
@@ -51,7 +51,7 @@ sudo dnf upgrade ./media-manager-<version>-1.x86_64.rpm
 **Reinstall the same version:**
 
 ```bash
-sudo dnf reinstall ./media-manager-0.2.1-1.x86_64.rpm
+sudo dnf reinstall ./media-manager-0.2.2-1.x86_64.rpm
 ```
 
 Your Plex URL, destination → library mappings, Plex token, SFTP sites, and logs are preserved across upgrades:
@@ -84,7 +84,7 @@ This removes the application while keeping your settings. To remove Media Hub da
 sudo dnf install fontconfig-devel libxkbcommon-devel rpm-build
 cargo install cargo-generate-rpm
 ./scripts/package.sh
-sudo dnf install ./releases/media-manager-0.2.1-1.x86_64.rpm
+sudo dnf install ./releases/media-manager-0.2.2-1.x86_64.rpm
 ```
 
 ## Troubleshooting
