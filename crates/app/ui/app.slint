@@ -1,0 +1,189 @@
+import { Theme } from "theme.slint";
+
+component NavTab inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 32px;
+    min-width: 96px;
+    border-radius: 6px;
+    background: active ? Theme.accent : (ta.has-hover ? Theme.panel : transparent);
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        alignment: center;
+
+        Text {
+            text: root.label;
+            color: root.active ? Theme.accent-ink : Theme.text;
+            font-family: Theme.sans;
+            font-size: 13px;
+            font-weight: root.active ? 600 : 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "Media Hub";
+    preferred-width: 1200px;
+    preferred-height: 780px;
+    min-width: 960px;
+    min-height: 620px;
+    background: Theme.bg;
+    default-font-family: Theme.sans;
+
+    in-out property <int> active-tab: 0; // 0: Home, 1: Get new content, 2: Library, 3: Settings
+
+    VerticalLayout {
+        // Header bar
+        Rectangle {
+            height: 52px;
+            background: Theme.bar;
+
+            HorizontalLayout {
+                padding-left: 18px;
+                padding-right: 18px;
+                spacing: 24px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+
+                    Rectangle {
+                        width: 10px;
+                        height: 10px;
+                        border-radius: 5px;
+                        background: Theme.accent;
+                        y: (parent.height - self.height) / 2;
+                    }
+
+                    Text {
+                        text: "Media Hub";
+                        color: Theme.text;
+                        font-family: Theme.heading;
+                        font-size: 16px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: center;
+                    y: (parent.height - 32px) / 2;
+                    height: 32px;
+
+                    NavTab {
+                        label: "Home";
+                        active: root.active-tab == 0;
+                        clicked => { root.active-tab = 0; }
+                    }
+                    NavTab {
+                        label: "Get new content";
+                        active: root.active-tab == 1;
+                        clicked => { root.active-tab = 1; }
+                    }
+                    NavTab {
+                        label: "Library";
+                        active: root.active-tab == 2;
+                        clicked => { root.active-tab = 2; }
+                    }
+                    NavTab {
+                        label: "Settings";
+                        active: root.active-tab == 3;
+                        clicked => { root.active-tab = 3; }
+                    }
+                }
+
+                // Status pills placeholder (populated in Phase 3)
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+
+                    Text {
+                        text: "v" + "0.1.0";
+                        color: Theme.muted;
+                        font-family: Theme.mono;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
+        // Divider
+        Rectangle {
+            height: 1px;
+            background: Theme.line;
+        }
+
+        // Main content area
+        Rectangle {
+            vertical-stretch: 1;
+            background: Theme.bg;
+
+            if root.active-tab == 0: VerticalLayout {
+                padding: 24px;
+                spacing: 16px;
+                alignment: start;
+
+                Text {
+                    text: "Home";
+                    color: Theme.text;
+                    font-family: Theme.heading;
+                    font-size: 20px;
+                    font-weight: 700;
+                }
+
+                Rectangle {
+                    height: 120px;
+                    background: Theme.panel;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: Theme.line;
+
+                    VerticalLayout {
+                        padding: 20px;
+                        spacing: 6px;
+                        alignment: center;
+
+                        Text {
+                            text: "Phase 1 scaffold ready";
+                            color: Theme.text;
+                            font-size: 14px;
+                            font-weight: 600;
+                        }
+                        Text {
+                            text: "Plex status, Now Playing, Recently Added, and stats will be wired in Phases 2–3.";
+                            color: Theme.muted;
+                            font-size: 13px;
+                        }
+                    }
+                }
+            }
+
+            if root.active-tab != 0: VerticalLayout {
+                padding: 24px;
+                alignment: center;
+
+                Text {
+                    text: root.active-tab == 1 ? "Get new content — coming in Phase 4"
+                        : root.active-tab == 2 ? "Library — coming in Phase 5"
+                        : "Settings — coming in Phase 5";
+                    color: Theme.muted;
+                    font-size: 14px;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,19 @@
+[package]
+name = "media-manager"
+description = "Desktop media hub for Plex monitoring, library management, and Ferry downloads"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+ferry-core.workspace = true
+hub-core = { path = "../hub-core" }
+plex = { path = "../plex" }
+slint.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
