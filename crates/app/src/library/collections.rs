@@ -18,6 +18,7 @@ pub struct CollectionsState {
     pub watched_keys: HashSet<String>,
     pub order: CollectionOrder,
     pub hide_watched: bool,
+    pub load_seq: u64,
 }
 
 pub fn load_collections(
@@ -83,6 +84,7 @@ pub fn open_collection(
     runtime: &Arc<Runtime>,
     client: PlexClient,
     col: CollectionInfo,
+    seq: u64,
     app: &AppWindow,
     ui_weak: Weak<AppWindow>,
 ) {
@@ -97,26 +99,57 @@ pub fn open_collection(
         .map(|f| f.to_human_line())
         .unwrap_or_default();
     app.set_col_rule_line(rule_line.into());
+    app.set_col_has_poster(false);
+    app.set_col_progress_text("Loading…".into());
+    app.set_col_up_next_title("".into());
+    app.set_col_up_next_key("".into());
+    app.set_col_items(ModelRc::new(VecModel::from(Vec::<PosterCardData>::new())));
 
     let key = col.rating_key.clone();
     runtime.spawn(async move {
         let (items, watched) = client.collection_entries(&key).await.unwrap_or_default();
-        let mut posters = HashMap::new();
-        if let Some(thumb) = &col.thumb
-            && let Ok(bytes) = client.poster(thumb, 260).await
-        {
-            posters.insert(col.rating_key.clone(), bytes);
+
+        // Fetch collection poster + item posters concurrently (up to 8 in flight).
+        let sem = Arc::new(tokio::sync::Semaphore::new(8));
+        let mut set = tokio::task::JoinSet::new();
+
+        if let Some(thumb) = col.thumb.clone() {
+            let c = client.clone();
+            let k = col.rating_key.clone();
+            let s = sem.clone();
+            set.spawn(async move {
+                let _p = s.acquire().await.ok()?;
+                let bytes = c.poster(&thumb, 260).await.ok()?;
+                Some((k, bytes))
+            });
         }
+
         for item in &items {
-            if let Some(thumb) = &item.poster
-                && let Ok(bytes) = client.poster(thumb, 240).await
-            {
-                posters.insert(item.id.clone(), bytes);
+            if let Some(thumb) = item.poster.clone() {
+                let c = client.clone();
+                let k = item.id.clone();
+                let s = sem.clone();
+                set.spawn(async move {
+                    let _p = s.acquire().await.ok()?;
+                    let bytes = c.poster(&thumb, 240).await.ok()?;
+                    Some((k, bytes))
+                });
             }
         }
+
+        let mut posters = HashMap::new();
+        while let Some(res) = set.join_next().await {
+            if let Ok(Some((k, bytes))) = res {
+                posters.insert(k, bytes);
+            }
+        }
+
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(app) = ui_weak.upgrade() {
                 crate::with_library(|c| {
+                    if c.collections.load_seq != seq {
+                        return;
+                    }
                     c.collections.active_collection = Some(col);
                     c.collections.active_items = items;
                     c.collections.watched_keys = watched.into_iter().collect();

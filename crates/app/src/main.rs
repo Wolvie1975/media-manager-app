@@ -387,6 +387,9 @@ fn wire_library_and_settings_callbacks(
     let w = ui.as_weak();
     ui.on_det_go_back(move || {
         if let Some(app) = w.upgrade() {
+            with_library(|c| {
+                c.collections.load_seq = c.collections.load_seq.wrapping_add(1);
+            });
             app.set_lib_detail_mode(0);
         }
     });

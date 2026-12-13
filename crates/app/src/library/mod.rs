@@ -191,6 +191,7 @@ impl LibraryController {
 
     pub fn set_subtab(&mut self, tab: i32, app: &AppWindow, ui_weak: Weak<AppWindow>) {
         self.subtab = tab;
+        self.collections.load_seq = self.collections.load_seq.wrapping_add(1);
         app.set_lib_detail_mode(0);
         if let Ok(mut cfg) = self.hub_config.write() {
             cfg.last_library_tab = Some(tab.clamp(0, 2) as u8);
@@ -203,6 +204,7 @@ impl LibraryController {
 
     pub fn set_segment(&mut self, seg: i32, app: &AppWindow, ui_weak: Weak<AppWindow>) {
         self.segment = seg;
+        self.collections.load_seq = self.collections.load_seq.wrapping_add(1);
         app.set_lib_detail_mode(0);
         self.load_active_view(app, ui_weak);
     }
@@ -224,18 +226,22 @@ impl LibraryController {
         self.load_active_view(app, ui_weak);
     }
 
-    pub fn open_collection_by_id(&self, id: &str, app: &AppWindow, ui_weak: Weak<AppWindow>) {
+    pub fn open_collection_by_id(&mut self, id: &str, app: &AppWindow, ui_weak: Weak<AppWindow>) {
         if let (Some(client), Some(col)) = (
             self.client(),
             self.collections.collections.iter().find(|c| c.rating_key == id).cloned(),
         ) {
-            collections::open_collection(&self.runtime, client, col, app, ui_weak);
+            self.collections.load_seq = self.collections.load_seq.wrapping_add(1);
+            let seq = self.collections.load_seq;
+            collections::open_collection(&self.runtime, client, col, seq, app, ui_weak);
         }
     }
 
-    pub fn refresh_active_collection(&self, app: &AppWindow, ui_weak: Weak<AppWindow>) {
+    pub fn refresh_active_collection(&mut self, app: &AppWindow, ui_weak: Weak<AppWindow>) {
         if let (Some(client), Some(col)) = (self.client(), self.collections.active_collection.clone()) {
-            collections::open_collection(&self.runtime, client, col, app, ui_weak);
+            self.collections.load_seq = self.collections.load_seq.wrapping_add(1);
+            let seq = self.collections.load_seq;
+            collections::open_collection(&self.runtime, client, col, seq, app, ui_weak);
         }
     }
 
