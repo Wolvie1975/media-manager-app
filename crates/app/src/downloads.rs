@@ -144,6 +144,13 @@ impl DownloadController {
         ctrl
     }
 
+    pub fn refresh_destinations(&mut self, cfg: &HubConfig) {
+        self.destinations = build_destinations(cfg);
+        if self.active_dest_idx >= self.destinations.len() {
+            self.active_dest_idx = 0;
+        }
+    }
+
     pub fn refresh_plex_index(&self, ui_weak: Weak<AppWindow>) {
         let cfg = self.hub_config.read().unwrap().clone();
         let (url, token) = cfg.resolve_plex_credentials();

@@ -1,0 +1,778 @@
+import { Theme } from "theme.slint";
+
+export struct LibrarySectionRow {
+    key: string,
+    title: string,
+    count-text: string,
+    refreshing: bool,
+    active: bool,
+}
+
+export struct ActivityRow {
+    title: string,
+    subtitle: string,
+    progress: float,
+    has-progress: bool,
+}
+
+export struct LibraryItemRow {
+    id: string,
+    title: string,
+    subtitle: string,
+    badge: string,
+    has-poster: bool,
+    poster: image,
+    tint: color,
+    selected: bool,
+}
+
+export struct PosterOptionRow {
+    key: string,
+    provider: string,
+    selected: bool,
+    has-thumb: bool,
+    thumb: image,
+}
+
+export struct MatchOptionRow {
+    guid: string,
+    name: string,
+    year: string,
+    score: string,
+    summary: string,
+}
+
+export component LibraryView inherits Rectangle {
+    in property <bool> plex-configured: false;
+    in property <[LibrarySectionRow]> sections;
+    in property <[ActivityRow]> activities;
+    in property <string> active-section-title: "Library";
+    in property <int> active-filter: 0; // 0: Recently added, 1: Unwatched, 2: Missing poster, 3: Unmatched, 4: Duplicates
+    in property <bool> loading: false;
+    in property <[LibraryItemRow]> items;
+
+    // Selected item detail
+    in property <bool> has-selected: false;
+    in property <string> detail-title: "";
+    in property <string> detail-meta: "";
+    in property <string> detail-watched: "";
+    in property <bool> detail-is-watched: false;
+    in property <string> detail-file: "";
+    in property <string> detail-size: "";
+    in property <string> detail-video: "";
+    in property <string> detail-audio: "";
+    in property <bool> detail-has-poster: false;
+    in property <image> detail-poster;
+    in property <string> action-status: "";
+
+    callback select-section(int);
+    callback scan-section(int);
+    callback select-filter(int);
+    callback select-item(int);
+    callback refresh-metadata();
+    callback open-poster-picker();
+    callback toggle-watched();
+    callback open-fix-match();
+
+    background: Theme.bg;
+
+    HorizontalLayout {
+        padding: 20px;
+        spacing: 20px;
+
+        // Left column: Libraries + Plex activity
+        VerticalLayout {
+            width: 240px;
+            spacing: 12px;
+
+            Text {
+                text: "LIBRARIES";
+                color: Theme.muted;
+                font-size: 11px;
+                font-weight: 700;
+                letter-spacing: 0.8px;
+            }
+
+            if !root.plex-configured: Rectangle {
+                height: 84px;
+                background: Theme.panel;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: Theme.line;
+                HorizontalLayout {
+                    padding: 14px;
+                    Text {
+                        text: "Connect Plex in Settings to browse libraries.";
+                        color: Theme.muted;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            for sec[idx] in root.sections: Rectangle {
+                height: 60px;
+                background: Theme.panel;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: sec.active ? Theme.accent : Theme.line;
+
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.select-section(idx); }
+                }
+
+                HorizontalLayout {
+                    padding: 12px;
+                    spacing: 8px;
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        alignment: center;
+
+                        Text {
+                            text: sec.title;
+                            color: Theme.text;
+                            font-size: 13px;
+                            font-weight: 700;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: sec.count-text;
+                            color: Theme.muted;
+                            font-size: 11px;
+                        }
+                    }
+
+                    Rectangle {
+                        height: 26px;
+                        y: 5px;
+                        border-radius: 6px;
+                        background: Theme.bg;
+                        border-width: 1px;
+                        border-color: Theme.line-strong;
+
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.scan-section(idx); }
+                        }
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            Text {
+                                text: sec.refreshing ? "Scanning" : "Scan";
+                                color: Theme.text;
+                                font-size: 11px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle { vertical-stretch: 1; }
+
+            // Plex activity
+            Rectangle {
+                background: Theme.panel;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: Theme.line;
+                min-height: 88px;
+
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 8px;
+
+                    Text {
+                        text: "Plex activity";
+                        color: Theme.text;
+                        font-size: 12px;
+                        font-weight: 700;
+                    }
+
+                    if root.activities.length == 0: Text {
+                        text: "Idle";
+                        color: Theme.muted;
+                        font-size: 12px;
+                    }
+
+                    for act in root.activities: VerticalLayout {
+                        spacing: 4px;
+                        Text {
+                            text: act.title;
+                            color: Theme.muted;
+                            font-size: 11px;
+                            overflow: elide;
+                        }
+                        if act.has-progress: Rectangle {
+                            height: 4px;
+                            border-radius: 2px;
+                            background: Theme.track;
+                            Rectangle {
+                                x: 0;
+                                y: 0;
+                                height: 4px;
+                                width: parent.width * Math.clamp(act.progress, 0.0, 1.0);
+                                border-radius: 2px;
+                                background: Theme.accent;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Center column: Filter pills + 5-column poster grid
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 12px;
+
+            HorizontalLayout {
+                spacing: 12px;
+                height: 32px;
+
+                Text {
+                    text: root.active-section-title.to-uppercase();
+                    color: Theme.text;
+                    font-family: Theme.heading;
+                    font-size: 14px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+
+                for pill[idx] in [
+                    "Recently added",
+                    "Unwatched",
+                    "Missing poster",
+                    "Unmatched",
+                    "Duplicates",
+                ]: Rectangle {
+                    height: 28px;
+                    y: 2px;
+                    border-radius: 14px;
+                    background: root.active-filter == idx ? Theme.warm : Theme.panel;
+                    border-width: 1px;
+                    border-color: root.active-filter == idx ? Theme.accent : Theme.line;
+
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.select-filter(idx); }
+                    }
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        Text {
+                            text: pill;
+                            color: root.active-filter == idx ? Theme.accent : Theme.text;
+                            font-size: 12px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                if root.loading: Text {
+                    text: "Loading…";
+                    color: Theme.muted;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                }
+            }
+
+            if root.items.length == 0: Rectangle {
+                vertical-stretch: 1;
+                background: Theme.panel;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: Theme.line;
+                Text {
+                    text: root.loading ? "Loading library items…" : "No matching items";
+                    color: Theme.muted;
+                    font-size: 13px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            if root.items.length > 0: Flickable {
+                vertical-stretch: 1;
+                content-height: lib-grid.preferred-height;
+
+                lib-grid := VerticalLayout {
+                    spacing: 14px;
+
+                    for row-idx in [0, 1, 2, 3, 4, 5]: HorizontalLayout {
+                        spacing: 12px;
+                        visible: row-idx * 5 < root.items.length;
+
+                        for col-idx in [0, 1, 2, 3, 4]: VerticalLayout {
+                            horizontal-stretch: 1;
+                            preferred-width: 0;
+                            spacing: 5px;
+                            opacity: (row-idx * 5 + col-idx < root.items.length) ? 1.0 : 0.0;
+
+                            property <int> item-idx: Math.min(row-idx * 5 + col-idx, Math.max(0, root.items.length - 1));
+                            property <LibraryItemRow> item: root.items[item-idx];
+
+                            Rectangle {
+                                height: 162px;
+                                border-radius: Theme.radius;
+                                background: item.tint;
+                                border-width: item.selected ? 2px : 0px;
+                                border-color: Theme.accent;
+                                clip: true;
+
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        if row-idx * 5 + col-idx < root.items.length {
+                                            root.select-item(row-idx * 5 + col-idx);
+                                        }
+                                    }
+                                }
+
+                                if item.has-poster: Image {
+                                    source: item.poster;
+                                    width: 100%;
+                                    height: 100%;
+                                    image-fit: cover;
+                                }
+
+                                if !item.has-poster: Text {
+                                    x: 10px;
+                                    y: parent.height - self.height - 10px;
+                                    width: parent.width - 20px;
+                                    text: item.title;
+                                    color: #0f1115;
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                    wrap: word-wrap;
+                                }
+
+                                if item.badge != "": Rectangle {
+                                    x: 7px;
+                                    y: 7px;
+                                    height: 18px;
+                                    width: b-txt.preferred-width + 12px;
+                                    border-radius: 4px;
+                                    background: Theme.bar;
+
+                                    b-txt := Text {
+                                        text: item.badge;
+                                        color: Theme.text;
+                                        font-size: 9px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: item.title;
+                                color: Theme.text;
+                                font-size: 12px;
+                                font-weight: 600;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: item.subtitle;
+                                color: Theme.muted;
+                                font-size: 11px;
+                                overflow: elide;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Right column: Selected item detail + actions
+        Rectangle {
+            width: 310px;
+            background: Theme.panel;
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: Theme.line;
+
+            if !root.has-selected: Text {
+                text: "Select an item to view details and manage metadata";
+                color: Theme.muted;
+                font-size: 12px;
+                wrap: word-wrap;
+                width: 240px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            if root.has-selected: VerticalLayout {
+                padding: 16px;
+                spacing: 14px;
+
+                HorizontalLayout {
+                    spacing: 12px;
+
+                    Rectangle {
+                        width: 76px;
+                        height: 112px;
+                        border-radius: 6px;
+                        background: Theme.file-tint;
+                        clip: true;
+
+                        if root.detail-has-poster: Image {
+                            source: root.detail-poster;
+                            width: 100%;
+                            height: 100%;
+                            image-fit: cover;
+                        }
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 4px;
+
+                        Text {
+                            text: root.detail-title;
+                            color: Theme.text;
+                            font-family: Theme.heading;
+                            font-size: 16px;
+                            font-weight: 700;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: root.detail-meta;
+                            color: Theme.muted;
+                            font-size: 12px;
+                        }
+                        Text {
+                            text: root.detail-watched;
+                            color: Theme.muted;
+                            font-size: 12px;
+                        }
+                    }
+                }
+
+                Rectangle { height: 1px; background: Theme.line; }
+
+                VerticalLayout {
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { width: 56px; text: "File"; color: Theme.muted; font-size: 11px; }
+                        Text { horizontal-stretch: 1; text: root.detail-file; color: Theme.text; font-family: Theme.mono; font-size: 11px; wrap: word-wrap; }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { width: 56px; text: "Size"; color: Theme.muted; font-size: 11px; }
+                        Text { horizontal-stretch: 1; text: root.detail-size; color: Theme.text; font-size: 11px; }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { width: 56px; text: "Video"; color: Theme.muted; font-size: 11px; }
+                        Text { horizontal-stretch: 1; text: root.detail-video; color: Theme.text; font-size: 11px; }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { width: 56px; text: "Audio"; color: Theme.muted; font-size: 11px; }
+                        Text { horizontal-stretch: 1; text: root.detail-audio; color: Theme.text; font-size: 11px; }
+                    }
+                }
+
+                // 2x2 Action buttons
+                VerticalLayout {
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: 34px;
+                            border-radius: 6px;
+                            background: Theme.bg;
+                            border-width: 1px;
+                            border-color: Theme.line-strong;
+                            TouchArea { mouse-cursor: pointer; clicked => { root.refresh-metadata(); } }
+                            Text { text: "Refresh metadata"; color: Theme.text; font-size: 12px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: 34px;
+                            border-radius: 6px;
+                            background: Theme.bg;
+                            border-width: 1px;
+                            border-color: Theme.line-strong;
+                            TouchArea { mouse-cursor: pointer; clicked => { root.open-poster-picker(); } }
+                            Text { text: "Change poster"; color: Theme.text; font-size: 12px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: 34px;
+                            border-radius: 6px;
+                            background: Theme.bg;
+                            border-width: 1px;
+                            border-color: Theme.line-strong;
+                            TouchArea { mouse-cursor: pointer; clicked => { root.toggle-watched(); } }
+                            Text {
+                                text: root.detail-is-watched ? "Mark unwatched" : "Mark watched";
+                                color: Theme.text;
+                                font-size: 12px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: 34px;
+                            border-radius: 6px;
+                            background: Theme.bg;
+                            border-width: 1px;
+                            border-color: Theme.line-strong;
+                            TouchArea { mouse-cursor: pointer; clicked => { root.open-fix-match(); } }
+                            Text { text: "Fix match"; color: Theme.text; font-size: 12px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                    }
+                }
+
+                if root.action-status != "": Text {
+                    text: root.action-status;
+                    color: Theme.ok;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+
+                Rectangle { vertical-stretch: 1; }
+            }
+        }
+    }
+}
+
+export component PosterPickerModal inherits Rectangle {
+    in property <bool> open: false;
+    in property <[PosterOptionRow]> options;
+
+    callback close();
+    callback pick(string);
+
+    visible: open;
+    background: #00000099;
+    TouchArea { clicked => { root.close(); } }
+
+    Rectangle {
+        width: 640px;
+        height: 460px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Theme.panel;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Theme.line-strong;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text { text: "Choose Poster"; color: Theme.text; font-family: Theme.heading; font-size: 16px; font-weight: 700; }
+                Rectangle {
+                    height: 30px;
+                    border-radius: 6px;
+                    background: Theme.bg;
+                    border-width: 1px;
+                    border-color: Theme.line-strong;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.close(); } }
+                    HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: "Close"; color: Theme.text; font-size: 12px; vertical-alignment: center; } }
+                }
+            }
+
+            Flickable {
+                vertical-stretch: 1;
+                content-height: p-col.preferred-height;
+
+                p-col := VerticalLayout {
+                    spacing: 10px;
+                    for row-idx in [0, 1, 2]: HorizontalLayout {
+                        spacing: 10px;
+                        visible: row-idx * 4 < root.options.length;
+                        for col-idx in [0, 1, 2, 3]: Rectangle {
+                            horizontal-stretch: 1;
+                            preferred-width: 0;
+                            height: 170px;
+                            border-radius: 6px;
+                            background: Theme.queue-bg;
+                            border-width: 2px;
+                            property <PosterOptionRow> opt: root.options[Math.min(row-idx * 4 + col-idx, Math.max(0, root.options.length - 1))];
+                            border-color: opt.selected ? Theme.accent : Theme.line;
+                            opacity: (row-idx * 4 + col-idx < root.options.length) ? 1.0 : 0.0;
+                            clip: true;
+
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    if row-idx * 4 + col-idx < root.options.length {
+                                        root.pick(opt.key);
+                                    }
+                                }
+                            }
+
+                            if opt.has-thumb: Image {
+                                source: opt.thumb;
+                                width: 100%;
+                                height: 100%;
+                                image-fit: cover;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component FixMatchModal inherits Rectangle {
+    in property <bool> open: false;
+    in-out property <string> query-title: "";
+    in-out property <string> query-year: "";
+    in property <[MatchOptionRow]> candidates;
+
+    callback close();
+    callback search(string, string);
+    callback apply-match(string, string, string);
+
+    visible: open;
+    background: #00000099;
+    TouchArea { clicked => { root.close(); } }
+
+    Rectangle {
+        width: 620px;
+        height: 460px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Theme.panel;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Theme.line-strong;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text { text: "Fix Match"; color: Theme.text; font-family: Theme.heading; font-size: 16px; font-weight: 700; }
+                Rectangle {
+                    height: 30px;
+                    border-radius: 6px;
+                    background: Theme.bg;
+                    border-width: 1px;
+                    border-color: Theme.line-strong;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.close(); } }
+                    HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: "Close"; color: Theme.text; font-size: 12px; vertical-alignment: center; } }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                height: 34px;
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                    background: Theme.bg;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: Theme.line-strong;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        TextInput { text <=> root.query-title; color: Theme.text; font-size: 12px; vertical-alignment: center; }
+                    }
+                }
+                Rectangle {
+                    width: 80px;
+                    background: Theme.bg;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: Theme.line-strong;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        TextInput { text <=> root.query-year; color: Theme.text; font-size: 12px; vertical-alignment: center; }
+                    }
+                }
+                Rectangle {
+                    height: 34px;
+                    border-radius: 6px;
+                    background: Theme.accent;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.search(root.query-title, root.query-year); } }
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        Text { text: "Search"; color: Theme.accent-ink; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                    }
+                }
+            }
+
+            Flickable {
+                vertical-stretch: 1;
+                content-height: m-col.preferred-height;
+
+                m-col := VerticalLayout {
+                    spacing: 8px;
+                    for c in root.candidates: Rectangle {
+                        height: 60px;
+                        background: Theme.queue-bg;
+                        border-radius: 6px;
+                        border-width: 1px;
+                        border-color: Theme.line;
+
+                        HorizontalLayout {
+                            padding: 10px;
+                            spacing: 12px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+                                Text {
+                                    text: c.year != "" ? c.name + " (" + c.year + ")" : c.name;
+                                    color: Theme.text;
+                                    font-size: 13px;
+                                    font-weight: 600;
+                                }
+                                Text {
+                                    text: c.summary != "" ? c.summary : c.guid;
+                                    color: Theme.muted;
+                                    font-size: 11px;
+                                    overflow: elide;
+                                }
+                            }
+                            Rectangle {
+                                height: 30px;
+                                y: 5px;
+                                border-radius: 6px;
+                                background: Theme.accent;
+                                TouchArea { mouse-cursor: pointer; clicked => { root.apply-match(c.guid, c.name, c.year); } }
+                                HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 12px;
+                                    Text { text: "Select"; color: Theme.accent-ink; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

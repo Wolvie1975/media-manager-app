@@ -9,6 +9,17 @@ import {
     QueueJobRow,
     QueueModal,
 } from "dialogs.slint";
+import {
+    ActivityRow,
+    FixMatchModal,
+    LibraryItemRow,
+    LibrarySectionRow,
+    LibraryView,
+    MatchOptionRow,
+    PosterOptionRow,
+    PosterPickerModal,
+} from "library.slint";
+import { MappingRow, SettingsView, SiteSummaryRow } from "settings.slint";
 
 export {
     SessionRow,
@@ -19,6 +30,13 @@ export {
     QueueJobRow,
     ImportSiteRow,
     ImportSkippedRow,
+    LibrarySectionRow,
+    ActivityRow,
+    LibraryItemRow,
+    PosterOptionRow,
+    MatchOptionRow,
+    MappingRow,
+    SiteSummaryRow,
 }
 
 component NavTab inherits Rectangle {
@@ -143,6 +161,35 @@ export component AppWindow inherits Window {
     in property <string> gn-queue-summary: "2 workers · resumes from .part · Plex scans when batch finishes";
     in property <bool> gn-queue-active: false;
 
+    // Library state
+    in property <[LibrarySectionRow]> lib-sections;
+    in property <[ActivityRow]> lib-activities;
+    in property <string> lib-active-section-title: "Library";
+    in-out property <int> lib-active-filter: 0;
+    in property <bool> lib-loading: false;
+    in property <[LibraryItemRow]> lib-items;
+    in property <bool> lib-has-selected: false;
+    in property <string> lib-detail-title: "";
+    in property <string> lib-detail-meta: "";
+    in property <string> lib-detail-watched: "";
+    in property <bool> lib-detail-is-watched: false;
+    in property <string> lib-detail-file: "";
+    in property <string> lib-detail-size: "";
+    in property <string> lib-detail-video: "";
+    in property <string> lib-detail-audio: "";
+    in property <bool> lib-detail-has-poster: false;
+    in property <image> lib-detail-poster;
+    in property <string> lib-action-status: "";
+
+    // Settings state
+    in-out property <string> set-plex-url: "http://192.168.1.100:32400";
+    in-out property <string> set-plex-token: "";
+    in property <string> set-plex-pin-code: "";
+    in property <string> set-plex-status: "";
+    in property <[SiteSummaryRow]> set-sites;
+    in property <[MappingRow]> set-mappings;
+    in-out property <string> set-new-map-local: "";
+
     // Modals
     in-out property <bool> exists-open: false;
     in property <string> exists-path: "";
@@ -154,8 +201,15 @@ export component AppWindow inherits Window {
     in property <string> filezilla-error: "";
     in property <[ImportSiteRow]> filezilla-sites;
     in property <[ImportSkippedRow]> filezilla-skipped;
+    in-out property <bool> poster-picker-open: false;
+    in property <[PosterOptionRow]> poster-options;
+    in-out property <bool> fix-match-open: false;
+    in-out property <string> fix-match-title: "";
+    in-out property <string> fix-match-year: "";
+    in property <[MatchOptionRow]> fix-match-candidates;
 
     // Callbacks
+    callback tab-changed(int);
     callback gn-select-root(int);
     callback gn-go-up();
     callback gn-search-changed(string);
@@ -176,6 +230,26 @@ export component AppWindow inherits Window {
     callback filezilla-browse();
     callback filezilla-toggle-site(int);
     callback filezilla-confirm();
+
+    // Library callbacks
+    callback lib-select-section(int);
+    callback lib-scan-section(int);
+    callback lib-select-filter(int);
+    callback lib-select-item(int);
+    callback lib-refresh-metadata();
+    callback lib-open-poster-picker();
+    callback lib-pick-poster(string);
+    callback lib-toggle-watched();
+    callback lib-open-fix-match();
+    callback lib-search-match(string, string);
+    callback lib-apply-match(string, string, string);
+
+    // Settings callbacks
+    callback set-start-pin();
+    callback set-save-plex(string, string);
+    callback set-pick-mapping-folder();
+    callback set-add-mapping(string, string, string, string);
+    callback set-remove-mapping(int);
 
     VerticalLayout {
         // Header bar
@@ -225,22 +299,22 @@ export component AppWindow inherits Window {
                         NavTab {
                             label: "Home";
                             active: root.active-tab == 0;
-                            clicked => { root.active-tab = 0; }
+                            clicked => { root.active-tab = 0; root.tab-changed(0); }
                         }
                         NavTab {
                             label: "Get new content";
                             active: root.active-tab == 1;
-                            clicked => { root.active-tab = 1; }
+                            clicked => { root.active-tab = 1; root.tab-changed(1); }
                         }
                         NavTab {
                             label: "Library";
                             active: root.active-tab == 2;
-                            clicked => { root.active-tab = 2; }
+                            clicked => { root.active-tab = 2; root.tab-changed(2); }
                         }
                         NavTab {
                             label: "Settings";
                             active: root.active-tab == 3;
-                            clicked => { root.active-tab = 3; }
+                            clicked => { root.active-tab = 3; root.tab-changed(3); }
                         }
                     }
                 }
@@ -293,8 +367,8 @@ export component AppWindow inherits Window {
                 download-jobs: root.queue-jobs;
                 plex-cpu: root.plex-cpu;
                 library-free: root.library-free;
-                open-get-new => { root.active-tab = 1; }
-                open-settings => { root.active-tab = 3; }
+                open-get-new => { root.active-tab = 1; root.tab-changed(1); }
+                open-settings => { root.active-tab = 3; root.tab-changed(3); }
             }
 
             if root.active-tab == 1: GetNewView {
@@ -336,16 +410,56 @@ export component AppWindow inherits Window {
                 refresh-remote => { root.gn-refresh-remote(); }
             }
 
-            if root.active-tab >= 2: VerticalLayout {
-                padding: 24px;
-                alignment: center;
+            if root.active-tab == 2: LibraryView {
+                width: 100%;
+                height: 100%;
+                plex-configured: root.plex-configured;
+                sections: root.lib-sections;
+                activities: root.lib-activities;
+                active-section-title: root.lib-active-section-title;
+                active-filter: root.lib-active-filter;
+                loading: root.lib-loading;
+                items: root.lib-items;
+                has-selected: root.lib-has-selected;
+                detail-title: root.lib-detail-title;
+                detail-meta: root.lib-detail-meta;
+                detail-watched: root.lib-detail-watched;
+                detail-is-watched: root.lib-detail-is-watched;
+                detail-file: root.lib-detail-file;
+                detail-size: root.lib-detail-size;
+                detail-video: root.lib-detail-video;
+                detail-audio: root.lib-detail-audio;
+                detail-has-poster: root.lib-detail-has-poster;
+                detail-poster: root.lib-detail-poster;
+                action-status: root.lib-action-status;
 
-                Text {
-                    text: root.active-tab == 2 ? "Library — coming in Phase 5" : "Settings — coming in Phase 5";
-                    color: Theme.muted;
-                    font-size: 14px;
-                    horizontal-alignment: center;
-                }
+                select-section(i) => { root.lib-select-section(i); }
+                scan-section(i) => { root.lib-scan-section(i); }
+                select-filter(i) => { root.lib-select-filter(i); }
+                select-item(i) => { root.lib-select-item(i); }
+                refresh-metadata => { root.lib-refresh-metadata(); }
+                open-poster-picker => { root.lib-open-poster-picker(); }
+                toggle-watched => { root.lib-toggle-watched(); }
+                open-fix-match => { root.lib-open-fix-match(); }
+            }
+
+            if root.active-tab == 3: SettingsView {
+                width: 100%;
+                height: 100%;
+                plex-url <=> root.set-plex-url;
+                plex-token <=> root.set-plex-token;
+                plex-pin-code: root.set-plex-pin-code;
+                plex-status-msg: root.set-plex-status;
+                sites: root.set-sites;
+                mappings: root.set-mappings;
+                new-map-local <=> root.set-new-map-local;
+
+                start-pin => { root.set-start-pin(); }
+                save-plex(u, t) => { root.set-save-plex(u, t); }
+                open-filezilla => { root.filezilla-open-modal(); }
+                pick-mapping-folder => { root.set-pick-mapping-folder(); }
+                add-mapping(l, k, t, p) => { root.set-add-mapping(l, k, t, p); }
+                remove-mapping(i) => { root.set-remove-mapping(i); }
             }
         }
     }
@@ -386,5 +500,32 @@ export component AppWindow inherits Window {
         browse-file => { root.filezilla-browse(); }
         toggle-site(i) => { root.filezilla-toggle-site(i); }
         confirm-import => { root.filezilla-confirm(); }
+    }
+
+    PosterPickerModal {
+        width: 100%;
+        height: 100%;
+        open: root.poster-picker-open;
+        options: root.poster-options;
+        close => { root.poster-picker-open = false; }
+        pick(key) => {
+            root.poster-picker-open = false;
+            root.lib-pick-poster(key);
+        }
+    }
+
+    FixMatchModal {
+        width: 100%;
+        height: 100%;
+        open: root.fix-match-open;
+        query-title <=> root.fix-match-title;
+        query-year <=> root.fix-match-year;
+        candidates: root.fix-match-candidates;
+        close => { root.fix-match-open = false; }
+        search(title, year) => { root.lib-search-match(title, year); }
+        apply-match(guid, name, year) => {
+            root.fix-match-open = false;
+            root.lib-apply-match(guid, name, year);
+        }
     }
 }

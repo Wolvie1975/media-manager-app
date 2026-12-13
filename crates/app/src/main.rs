@@ -2,6 +2,8 @@
 
 mod downloads;
 mod format;
+mod library;
+mod settings;
 
 use std::cell::RefCell;
 use std::sync::{Arc, RwLock};
@@ -10,6 +12,7 @@ use std::time::Duration;
 use downloads::{DestOption, DownloadController};
 use ferry_core::transfer::Command;
 use hub_core::{HomeSnapshot, HubConfig, PlexStatus, SftpStatus, spawn_home_pollers};
+use library::LibraryController;
 use plex::MediaKind;
 use slint::{Color, ComponentHandle, ModelRc, VecModel};
 
@@ -24,10 +27,19 @@ const COLOR_AMBER: Color = Color::from_rgb_u8(0xe8, 0xb8, 0x4a);
 
 thread_local! {
     static DOWNLOADS: RefCell<Option<DownloadController>> = const { RefCell::new(None) };
+    static LIBRARY: RefCell<Option<LibraryController>> = const { RefCell::new(None) };
 }
 
 pub(crate) fn with_downloads<F: FnOnce(&mut DownloadController)>(f: F) {
     DOWNLOADS.with(|cell| {
+        if let Some(ctrl) = cell.borrow_mut().as_mut() {
+            f(ctrl);
+        }
+    });
+}
+
+pub(crate) fn with_library<F: FnOnce(&mut LibraryController)>(f: F) {
+    LIBRARY.with(|cell| {
         if let Some(ctrl) = cell.borrow_mut().as_mut() {
             f(ctrl);
         }
@@ -67,7 +79,7 @@ fn main() -> anyhow::Result<()> {
     let ui = AppWindow::new()?;
     ui.set_clock_text(format::format_clock().into());
 
-    let ctrl = DownloadController::new(runtime.clone(), shared_config, poller, ui.as_weak());
+    let ctrl = DownloadController::new(runtime.clone(), shared_config.clone(), poller.clone(), ui.as_weak());
     ctrl.refresh_plex_index(ui.as_weak());
     ctrl.sync_ui(&ui);
     DOWNLOADS.with(|cell| {
@@ -78,7 +90,15 @@ fn main() -> anyhow::Result<()> {
         c.load_remote_dir(&ui, weak);
     });
 
+    let lib_ctrl = LibraryController::new(runtime.clone(), shared_config.clone());
+    LIBRARY.with(|cell| {
+        *cell.borrow_mut() = Some(lib_ctrl);
+    });
+
+    settings::sync_settings_ui(&ui, &shared_config.read().unwrap());
+
     wire_download_callbacks(&ui);
+    wire_library_and_settings_callbacks(&ui, runtime.clone(), shared_config, poller);
 
     let ui_weak = ui.as_weak();
     runtime.spawn(async move {
@@ -112,6 +132,179 @@ fn main() -> anyhow::Result<()> {
 
     ui.run()?;
     Ok(())
+}
+
+fn wire_library_and_settings_callbacks(
+    ui: &AppWindow,
+    runtime: Arc<tokio::runtime::Runtime>,
+    shared_config: Arc<RwLock<HubConfig>>,
+    poller: hub_core::PollerHandle,
+) {
+    let w = ui.as_weak();
+    let cfg_tab = shared_config.clone();
+    ui.on_tab_changed(move |tab| {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            if tab == 2 {
+                with_library(|c| {
+                    if c.sections.is_empty() {
+                        c.load_sections_and_activities(&app, w);
+                    }
+                });
+            } else if tab == 3 {
+                settings::sync_settings_ui(&app, &cfg_tab.read().unwrap());
+            }
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_lib_select_section(move |idx| {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| {
+                c.active_section_idx = idx as usize;
+                c.load_items(&app, w);
+            });
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_lib_scan_section(move |idx| {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.scan_section(idx as usize, &app, w));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_lib_select_filter(move |filter| {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| {
+                c.active_filter = filter;
+                app.set_lib_active_filter(filter);
+                c.load_items(&app, w);
+            });
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_lib_select_item(move |idx| {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| {
+                c.selected_idx = Some(idx as usize);
+                c.sync_items_ui(&app);
+                c.load_selected_detail(&app, w);
+            });
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_lib_refresh_metadata(move || {
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.refresh_selected_metadata(&app));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_lib_open_poster_picker(move || {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.open_poster_picker(&app, w));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_lib_pick_poster(move |key| {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.pick_poster(key.into(), &app, w));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_lib_toggle_watched(move || {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.toggle_selected_watched(&app, w));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_lib_open_fix_match(move || {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.open_fix_match(&app, w));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_lib_search_match(move |title, year| {
+        let w = w.clone();
+        with_library(|c| c.search_match(title.into(), year.into(), w));
+    });
+
+    let w = ui.as_weak();
+    ui.on_lib_apply_match(move |guid, name, year| {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_library(|c| c.apply_match(guid.into(), name.into(), year.into(), &app, w));
+        }
+    });
+
+    // Settings
+    let w = ui.as_weak();
+    let rt_pin = runtime.clone();
+    let cfg_pin = shared_config.clone();
+    let pol_pin = poller.clone();
+    ui.on_set_start_pin(move || {
+        settings::start_pin_signin(&rt_pin, cfg_pin.clone(), pol_pin.clone(), w.clone());
+    });
+
+    let w = ui.as_weak();
+    let cfg_save = shared_config.clone();
+    let pol_save = poller.clone();
+    ui.on_set_save_plex(move |url, token| {
+        if let Some(app) = w.upgrade() {
+            settings::save_manual_plex(&cfg_save, &pol_save, &app, url.into(), token.into());
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_set_pick_mapping_folder(move || {
+        if let Some(app) = w.upgrade()
+            && let Some(folder) = rfd::FileDialog::new().pick_folder()
+        {
+            app.set_set_new_map_local(folder.to_string_lossy().to_string().into());
+        }
+    });
+
+    let w = ui.as_weak();
+    let cfg_add = shared_config.clone();
+    let pol_add = poller.clone();
+    ui.on_set_add_mapping(move |local, key, title, prefix| {
+        if let Some(app) = w.upgrade() {
+            settings::add_mapping(
+                &cfg_add,
+                &pol_add,
+                &app,
+                local.into(),
+                key.into(),
+                title.into(),
+                prefix.into(),
+            );
+        }
+    });
+
+    let w = ui.as_weak();
+    let cfg_rem = shared_config;
+    let pol_rem = poller;
+    ui.on_set_remove_mapping(move |idx| {
+        if let Some(app) = w.upgrade() {
+            settings::remove_mapping(&cfg_rem, &pol_rem, &app, idx as usize);
+        }
+    });
 }
 
 fn wire_download_callbacks(ui: &AppWindow) {

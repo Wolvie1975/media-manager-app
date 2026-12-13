@@ -22,3 +22,17 @@ tracing.workspace = true
 
 [build-dependencies]
 slint-build.workspace = true
+
+[package.metadata.generate-rpm]
+summary = "Desktop media hub for Plex monitoring, library management, and Ferry downloads"
+assets = [
+    { source = "target/release/media-manager", dest = "/usr/bin/media-manager", mode = "755" },
+    { source = "packaging/io.github.wolvie1975.MediaManager.desktop", dest = "/usr/share/applications/io.github.wolvie1975.MediaManager.desktop", mode = "644" },
+    { source = "packaging/io.github.wolvie1975.MediaManager.svg", dest = "/usr/share/icons/hicolor/scalable/apps/io.github.wolvie1975.MediaManager.svg", mode = "644" },
+]
+
+[package.metadata.generate-rpm.requires]
+libxkbcommon = "*"
+libwayland-client = "*"
+mesa-libEGL = "*"
+fontconfig = "*"
