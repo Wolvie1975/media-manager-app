@@ -97,7 +97,7 @@ fn main() -> anyhow::Result<()> {
 
     settings::sync_settings_ui(&ui, &shared_config.read().unwrap());
 
-    wire_download_callbacks(&ui);
+    wire_download_callbacks(&ui, shared_config.clone(), poller.clone());
     wire_library_and_settings_callbacks(&ui, runtime.clone(), shared_config, poller);
 
     let ui_weak = ui.as_weak();
@@ -307,7 +307,11 @@ fn wire_library_and_settings_callbacks(
     });
 }
 
-fn wire_download_callbacks(ui: &AppWindow) {
+fn wire_download_callbacks(
+    ui: &AppWindow,
+    shared_config: Arc<RwLock<HubConfig>>,
+    poller: hub_core::PollerHandle,
+) {
     let w = ui.as_weak();
     ui.on_gn_select_root(move |idx| {
         let w = w.clone();
@@ -455,6 +459,31 @@ fn wire_download_callbacks(ui: &AppWindow) {
                 c.local_enter(idx as usize);
                 c.sync_ui(&app);
             });
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_gn_open_assign_library(move || {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_downloads(|c| c.open_assign_library(&app, w));
+        }
+    });
+
+    let w = ui.as_weak();
+    let cfg_assign = shared_config;
+    let pol_assign = poller;
+    ui.on_gn_save_library_mapping(move |local, key, title, prefix| {
+        if let Some(app) = w.upgrade() {
+            settings::add_mapping(
+                &cfg_assign,
+                &pol_assign,
+                &app,
+                local.into(),
+                key.into(),
+                title.into(),
+                prefix.into(),
+            );
         }
     });
 

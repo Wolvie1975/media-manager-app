@@ -15,7 +15,8 @@ use tokio::runtime::Runtime;
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::{
-    AppWindow, DestCard, ImportSiteRow, ImportSkippedRow, LocalEntryRow, QueueJobRow, RemoteRow, RootChip, format,
+    AppWindow, DestCard, ImportSiteRow, ImportSkippedRow, LocalEntryRow, PlexSectionOption, QueueJobRow, RemoteRow,
+    RootChip, format,
 };
 
 #[derive(Clone)]
@@ -197,6 +198,53 @@ impl DownloadController {
             self.current_local_dir = path.clone();
             self.refresh_local_dir();
         }
+    }
+
+    pub fn open_assign_library(&self, app: &AppWindow, ui_weak: Weak<AppWindow>) {
+        let local_str = self.current_local_dir.to_string_lossy().to_string();
+        app.set_assign_local_dir(local_str.into());
+        app.set_assign_docker_prefix("".into());
+        app.set_assign_error("".into());
+        app.set_assign_sections(ModelRc::new(VecModel::from(Vec::<PlexSectionOption>::new())));
+        app.set_assign_open(true);
+
+        let cfg = self.hub_config.read().unwrap().clone();
+        let (url, token) = cfg.resolve_plex_credentials();
+        let (Some(url), Some(token)) = (url, token) else {
+            app.set_assign_error("Connect Plex in Settings first.".into());
+            return;
+        };
+
+        self.runtime.spawn(async move {
+            let result = match PlexClient::new(&url, &token, &cfg.plex.client_id) {
+                Ok(client) => client.sections().await.map_err(|e| e.to_string()),
+                Err(e) => Err(e.to_string()),
+            };
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(app) = ui_weak.upgrade() {
+                    match result {
+                        Ok(sections) => {
+                            let rows: Vec<PlexSectionOption> = sections
+                                .into_iter()
+                                .filter(|s| s.kind == "movie" || s.kind == "show")
+                                .map(|s| PlexSectionOption {
+                                    key: s.key.into(),
+                                    title: s.title.into(),
+                                    kind: s.kind.into(),
+                                })
+                                .collect();
+                            if rows.is_empty() {
+                                app.set_assign_error("No movie or TV libraries found on Plex.".into());
+                            }
+                            app.set_assign_sections(ModelRc::new(VecModel::from(rows)));
+                        }
+                        Err(err) => {
+                            app.set_assign_error(err.into());
+                        }
+                    }
+                }
+            });
+        });
     }
 
     pub fn refresh_destinations(&mut self, cfg: &HubConfig) {
@@ -809,6 +857,21 @@ fn build_destinations(cfg: &HubConfig) -> Vec<DestOption> {
     let downloads = UserDirs::new()
         .and_then(|u| u.download_dir().map(|p| p.to_path_buf()))
         .unwrap_or_else(|| PathBuf::from("~/Downloads"));
+
+    let mut pinned: Vec<PathBuf> = cfg.mappings.iter().map(|m| m.local_dir.clone()).collect();
+    pinned.push(downloads.clone());
+
+    for drive in ferry_core::drives::local_drives(&pinned) {
+        if !out.iter().any(|d| d.path == drive.mount) {
+            out.push(DestOption {
+                name: drive.label.clone(),
+                path: drive.mount.clone(),
+                plex_badge: drive.meta(),
+                watched: false,
+            });
+        }
+    }
+
     if !out.iter().any(|d| d.path == downloads) {
         out.push(DestOption {
             name: "Downloads".to_owned(),

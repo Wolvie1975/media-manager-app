@@ -2,10 +2,12 @@ import { Theme } from "theme.slint";
 import { HomeView, RecentRow, SessionRow } from "home.slint";
 import { DestCard, GetNewView, LocalEntryRow, RemoteRow, RootChip } from "get_new.slint";
 import {
+    AssignLibraryModal,
     ExistsDialog,
     FileZillaModal,
     ImportSiteRow,
     ImportSkippedRow,
+    PlexSectionOption,
     QueueJobRow,
     QueueModal,
 } from "dialogs.slint";
@@ -31,6 +33,7 @@ export {
     QueueJobRow,
     ImportSiteRow,
     ImportSkippedRow,
+    PlexSectionOption,
     LibrarySectionRow,
     ActivityRow,
     LibraryItemRow,
@@ -210,6 +213,11 @@ export component AppWindow inherits Window {
     in-out property <string> fix-match-title: "";
     in-out property <string> fix-match-year: "";
     in property <[MatchOptionRow]> fix-match-candidates;
+    in-out property <bool> assign-open: false;
+    in property <string> assign-local-dir: "";
+    in property <[PlexSectionOption]> assign-sections;
+    in-out property <string> assign-docker-prefix: "";
+    in property <string> assign-error: "";
 
     // Callbacks
     callback tab-changed(int);
@@ -224,6 +232,8 @@ export component AppWindow inherits Window {
     callback gn-select-destination(int);
     callback gn-local-go-up();
     callback gn-local-click-entry(int);
+    callback gn-open-assign-library();
+    callback gn-save-library-mapping(string, string, string, string);
     callback gn-browse-folder();
     callback gn-refresh-remote();
     callback exists-resolve(int, bool);
@@ -413,6 +423,7 @@ export component AppWindow inherits Window {
                 select-destination(i) => { root.gn-select-destination(i); }
                 local-go-up => { root.gn-local-go-up(); }
                 local-click-entry(i) => { root.gn-local-click-entry(i); }
+                open-assign-library => { root.gn-open-assign-library(); }
                 browse-folder => { root.gn-browse-folder(); }
                 open-queue => { root.queue-open = true; }
                 open-filezilla => { root.filezilla-open-modal(); }
@@ -535,6 +546,21 @@ export component AppWindow inherits Window {
         apply-match(guid, name, year) => {
             root.fix-match-open = false;
             root.lib-apply-match(guid, name, year);
+        }
+    }
+
+    AssignLibraryModal {
+        width: 100%;
+        height: 100%;
+        open: root.assign-open;
+        local-dir: root.assign-local-dir;
+        sections: root.assign-sections;
+        docker-prefix <=> root.assign-docker-prefix;
+        error-text: root.assign-error;
+        close => { root.assign-open = false; }
+        save(local, key, title, prefix) => {
+            root.assign-open = false;
+            root.gn-save-library-mapping(local, key, title, prefix);
         }
     }
 }

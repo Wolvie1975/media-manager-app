@@ -71,6 +71,7 @@ export component GetNewView inherits Rectangle {
     callback select-destination(int);
     callback local-go-up();
     callback local-click-entry(int);
+    callback open-assign-library();
     callback browse-folder();
     callback open-queue();
     callback open-filezilla();
@@ -662,6 +663,19 @@ export component GetNewView inherits Rectangle {
                                     font-size: 11px;
                                     vertical-alignment: center;
                                     overflow: elide;
+                                }
+
+                                TouchArea {
+                                    width: assign-btn.preferred-width;
+                                    mouse-cursor: pointer;
+                                    clicked => { root.open-assign-library(); }
+                                    assign-btn := Text {
+                                        text: "Assign to Plex…";
+                                        color: Theme.accent;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
                                 }
                             }
                         }
