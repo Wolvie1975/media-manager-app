@@ -1,0 +1,566 @@
+import { Theme } from "theme.slint";
+import { HomeView, RecentRow, SessionRow } from "home.slint";
+import { DestCard, GetNewView, LocalEntryRow, RemoteRow, RootChip } from "get_new.slint";
+import {
+    AssignLibraryModal,
+    ExistsDialog,
+    FileZillaModal,
+    ImportSiteRow,
+    ImportSkippedRow,
+    PlexSectionOption,
+    QueueJobRow,
+    QueueModal,
+} from "dialogs.slint";
+import {
+    ActivityRow,
+    FixMatchModal,
+    LibraryItemRow,
+    LibrarySectionRow,
+    LibraryView,
+    MatchOptionRow,
+    PosterOptionRow,
+    PosterPickerModal,
+} from "library.slint";
+import { MappingRow, SettingsView, SiteSummaryRow } from "settings.slint";
+
+export {
+    SessionRow,
+    RecentRow,
+    RootChip,
+    RemoteRow,
+    DestCard,
+    LocalEntryRow,
+    QueueJobRow,
+    ImportSiteRow,
+    ImportSkippedRow,
+    PlexSectionOption,
+    LibrarySectionRow,
+    ActivityRow,
+    LibraryItemRow,
+    PosterOptionRow,
+    MatchOptionRow,
+    MappingRow,
+    SiteSummaryRow,
+}
+
+component NavTab inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 32px;
+    border-radius: 6px;
+    background: active ? Theme.panel : (ta.has-hover ? #16191f : transparent);
+    border-width: active ? 1px : 0px;
+    border-color: Theme.line-strong;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        alignment: center;
+
+        Text {
+            text: root.label;
+            color: root.active ? Theme.text : Theme.muted;
+            font-family: Theme.sans;
+            font-size: 13px;
+            font-weight: root.active ? 600 : 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component StatusPill inherits Rectangle {
+    in property <string> label;
+    in property <string> detail;
+    in property <color> dot-color: Theme.muted;
+
+    height: 30px;
+    border-radius: 15px;
+    background: Theme.panel;
+    border-width: 1px;
+    border-color: Theme.line;
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 7px;
+        alignment: center;
+
+        Rectangle {
+            width: 7px;
+            height: 7px;
+            border-radius: 3.5px;
+            background: root.dot-color;
+            y: (parent.height - self.height) / 2;
+        }
+
+        Text {
+            text: root.label;
+            color: Theme.text;
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+
+        if root.detail != "": Text {
+            text: root.detail;
+            color: Theme.muted;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "Media Hub";
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    min-width: 1024px;
+    min-height: 640px;
+    background: Theme.bg;
+    default-font-family: Theme.sans;
+
+    in-out property <int> active-tab: 0; // 0: Home, 1: Get new content, 2: Library, 3: Settings
+
+    // Header status pills & clock
+    in property <string> plex-pill-detail: "Not configured";
+    in property <color> plex-pill-color: Theme.muted;
+    in property <string> sftp-pill-label: "SFTP";
+    in property <string> sftp-pill-detail: "Not configured";
+    in property <color> sftp-pill-color: Theme.muted;
+    in property <string> clock-text: "";
+
+    // Home state
+    in property <bool> plex-configured: false;
+    in property <[SessionRow]> sessions;
+    in property <[RecentRow]> recent-items;
+    in property <string> plex-cpu: "--";
+    in property <string> library-free: "--";
+
+    // Get new content state
+    in property <string> gn-site-label: "SFTP";
+    in property <string> gn-site-detail: "SFTP · read-only";
+    in property <bool> gn-site-configured: false;
+    in property <[RootChip]> gn-roots;
+    in property <string> gn-breadcrumb: "/";
+    in property <bool> gn-can-go-up: false;
+    in-out property <string> gn-search-query: "";
+    in-out property <bool> gn-newest-first: true;
+    in-out property <bool> gn-hide-in-plex: false;
+    in property <bool> gn-loading: false;
+    in property <string> gn-error-banner: "";
+    in property <[RemoteRow]> gn-entries;
+    in property <int> gn-selected-count: 0;
+    in property <string> gn-selected-size: "0 B";
+    in property <string> gn-dest-path: "";
+    in property <[DestCard]> gn-destinations;
+    in property <[LocalEntryRow]> gn-local-entries;
+    in property <bool> gn-local-can-go-up: false;
+    in property <string> gn-queue-headline: "No active downloads";
+    in property <float> gn-queue-progress: 0.0;
+    in property <string> gn-queue-summary: "2 workers · resumes from .part · Plex scans when batch finishes";
+    in property <bool> gn-queue-active: false;
+
+    // Library state
+    in property <[LibrarySectionRow]> lib-sections;
+    in property <[ActivityRow]> lib-activities;
+    in property <string> lib-active-section-title: "Library";
+    in-out property <int> lib-active-filter: 0;
+    in property <bool> lib-loading: false;
+    in property <[LibraryItemRow]> lib-items;
+    in property <bool> lib-has-selected: false;
+    in property <string> lib-detail-title: "";
+    in property <string> lib-detail-meta: "";
+    in property <string> lib-detail-watched: "";
+    in property <bool> lib-detail-is-watched: false;
+    in property <string> lib-detail-file: "";
+    in property <string> lib-detail-size: "";
+    in property <string> lib-detail-video: "";
+    in property <string> lib-detail-audio: "";
+    in property <bool> lib-detail-has-poster: false;
+    in property <image> lib-detail-poster;
+    in property <string> lib-action-status: "";
+
+    // Settings state
+    in-out property <string> set-plex-url: "http://192.168.1.100:32400";
+    in-out property <string> set-plex-token: "";
+    in property <string> set-plex-pin-code: "";
+    in property <string> set-plex-status: "";
+    in property <[SiteSummaryRow]> set-sites;
+    in property <[MappingRow]> set-mappings;
+    in-out property <string> set-new-map-local: "";
+
+    // Modals
+    in-out property <bool> exists-open: false;
+    in property <string> exists-path: "";
+    in-out property <bool> queue-open: false;
+    in property <[QueueJobRow]> queue-jobs;
+    in property <string> queue-modal-summary: "";
+    in-out property <bool> filezilla-open: false;
+    in property <string> filezilla-source: "";
+    in property <string> filezilla-error: "";
+    in property <[ImportSiteRow]> filezilla-sites;
+    in property <[ImportSkippedRow]> filezilla-skipped;
+    in-out property <bool> poster-picker-open: false;
+    in property <[PosterOptionRow]> poster-options;
+    in-out property <bool> fix-match-open: false;
+    in-out property <string> fix-match-title: "";
+    in-out property <string> fix-match-year: "";
+    in property <[MatchOptionRow]> fix-match-candidates;
+    in-out property <bool> assign-open: false;
+    in property <string> assign-local-dir: "";
+    in property <[PlexSectionOption]> assign-sections;
+    in-out property <string> assign-docker-prefix: "";
+    in property <string> assign-error: "";
+
+    // Callbacks
+    callback tab-changed(int);
+    callback gn-select-root(int);
+    callback gn-go-up();
+    callback gn-search-changed(string);
+    callback gn-toggle-newest();
+    callback gn-toggle-hide-plex();
+    callback gn-click-entry(int, bool, bool);
+    callback gn-double-click-entry(int);
+    callback gn-copy-selected();
+    callback gn-select-destination(int);
+    callback gn-local-go-up();
+    callback gn-local-click-entry(int);
+    callback gn-open-assign-library();
+    callback gn-save-library-mapping(string, string, string, string);
+    callback gn-browse-folder();
+    callback gn-refresh-remote();
+    callback exists-resolve(int, bool);
+    callback queue-cancel-job(int);
+    callback queue-retry-job(int);
+    callback queue-cancel-all();
+    callback queue-clear-done();
+    callback filezilla-open-modal();
+    callback filezilla-browse();
+    callback filezilla-toggle-site(int);
+    callback filezilla-confirm();
+
+    // Library callbacks
+    callback lib-select-section(int);
+    callback lib-scan-section(int);
+    callback lib-select-filter(int);
+    callback lib-select-item(int);
+    callback lib-refresh-metadata();
+    callback lib-open-poster-picker();
+    callback lib-pick-poster(string);
+    callback lib-toggle-watched();
+    callback lib-open-fix-match();
+    callback lib-search-match(string, string);
+    callback lib-apply-match(string, string, string);
+
+    // Settings callbacks
+    callback set-start-pin();
+    callback set-save-plex(string, string);
+    callback set-pick-mapping-folder();
+    callback set-add-mapping(string, string, string, string);
+    callback set-remove-mapping(int);
+
+    VerticalLayout {
+        // Header bar
+        Rectangle {
+            height: 54px;
+            background: Theme.bar;
+
+            HorizontalLayout {
+                padding-left: 20px;
+                padding-right: 20px;
+                spacing: 20px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 24px;
+                    alignment: start;
+
+                    HorizontalLayout {
+                        spacing: 0px;
+                        alignment: start;
+
+                        Text {
+                            text: "MEDIA";
+                            color: Theme.text;
+                            font-family: Theme.heading;
+                            font-size: 16px;
+                            font-weight: 700;
+                            letter-spacing: 0.6px;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: "HUB";
+                            color: Theme.accent;
+                            font-family: Theme.heading;
+                            font-size: 16px;
+                            font-weight: 700;
+                            letter-spacing: 0.6px;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 4px;
+                        y: (parent.height - 32px) / 2;
+                        height: 32px;
+
+                        NavTab {
+                            label: "Home";
+                            active: root.active-tab == 0;
+                            clicked => { root.active-tab = 0; root.tab-changed(0); }
+                        }
+                        NavTab {
+                            label: "Get new content";
+                            active: root.active-tab == 1;
+                            clicked => { root.active-tab = 1; root.tab-changed(1); }
+                        }
+                        NavTab {
+                            label: "Library";
+                            active: root.active-tab == 2;
+                            clicked => { root.active-tab = 2; root.tab-changed(2); }
+                        }
+                        NavTab {
+                            label: "Settings";
+                            active: root.active-tab == 3;
+                            clicked => { root.active-tab = 3; root.tab-changed(3); }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: end;
+
+                    StatusPill {
+                        y: (parent.height - self.height) / 2;
+                        label: "Plex";
+                        detail: root.plex-pill-detail;
+                        dot-color: root.plex-pill-color;
+                    }
+
+                    StatusPill {
+                        y: (parent.height - self.height) / 2;
+                        label: root.sftp-pill-label;
+                        detail: root.sftp-pill-detail;
+                        dot-color: root.sftp-pill-color;
+                    }
+
+                    if root.clock-text != "": Text {
+                        text: root.clock-text;
+                        color: Theme.text;
+                        font-family: Theme.heading;
+                        font-size: 15px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: Theme.line;
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            background: Theme.bg;
+
+            if root.active-tab == 0: HomeView {
+                width: 100%;
+                height: 100%;
+                plex-configured: root.plex-configured;
+                sessions: root.sessions;
+                recent-items: root.recent-items;
+                download-jobs: root.queue-jobs;
+                plex-cpu: root.plex-cpu;
+                library-free: root.library-free;
+                open-get-new => { root.active-tab = 1; root.tab-changed(1); }
+                open-settings => { root.active-tab = 3; root.tab-changed(3); }
+            }
+
+            if root.active-tab == 1: GetNewView {
+                width: 100%;
+                height: 100%;
+                site-label: root.gn-site-label;
+                site-detail: root.gn-site-detail;
+                site-configured: root.gn-site-configured;
+                roots: root.gn-roots;
+                breadcrumb: root.gn-breadcrumb;
+                can-go-up: root.gn-can-go-up;
+                search-query <=> root.gn-search-query;
+                newest-first <=> root.gn-newest-first;
+                hide-in-plex <=> root.gn-hide-in-plex;
+                loading: root.gn-loading;
+                error-banner: root.gn-error-banner;
+                entries: root.gn-entries;
+                selected-count: root.gn-selected-count;
+                selected-size: root.gn-selected-size;
+                dest-path: root.gn-dest-path;
+                destinations: root.gn-destinations;
+                local-entries: root.gn-local-entries;
+                local-can-go-up: root.gn-local-can-go-up;
+                queue-headline: root.gn-queue-headline;
+                queue-progress: root.gn-queue-progress;
+                queue-summary: root.gn-queue-summary;
+                queue-active: root.gn-queue-active;
+
+                select-root(i) => { root.gn-select-root(i); }
+                go-up => { root.gn-go-up(); }
+                search-changed(q) => { root.gn-search-changed(q); }
+                toggle-newest => { root.gn-toggle-newest(); }
+                toggle-hide-plex => { root.gn-toggle-hide-plex(); }
+                click-entry(i, c, s) => { root.gn-click-entry(i, c, s); }
+                double-click-entry(i) => { root.gn-double-click-entry(i); }
+                copy-selected => { root.gn-copy-selected(); }
+                select-destination(i) => { root.gn-select-destination(i); }
+                local-go-up => { root.gn-local-go-up(); }
+                local-click-entry(i) => { root.gn-local-click-entry(i); }
+                open-assign-library => { root.gn-open-assign-library(); }
+                browse-folder => { root.gn-browse-folder(); }
+                open-queue => { root.queue-open = true; }
+                open-filezilla => { root.filezilla-open-modal(); }
+                refresh-remote => { root.gn-refresh-remote(); }
+            }
+
+            if root.active-tab == 2: LibraryView {
+                width: 100%;
+                height: 100%;
+                plex-configured: root.plex-configured;
+                sections: root.lib-sections;
+                activities: root.lib-activities;
+                active-section-title: root.lib-active-section-title;
+                active-filter: root.lib-active-filter;
+                loading: root.lib-loading;
+                items: root.lib-items;
+                has-selected: root.lib-has-selected;
+                detail-title: root.lib-detail-title;
+                detail-meta: root.lib-detail-meta;
+                detail-watched: root.lib-detail-watched;
+                detail-is-watched: root.lib-detail-is-watched;
+                detail-file: root.lib-detail-file;
+                detail-size: root.lib-detail-size;
+                detail-video: root.lib-detail-video;
+                detail-audio: root.lib-detail-audio;
+                detail-has-poster: root.lib-detail-has-poster;
+                detail-poster: root.lib-detail-poster;
+                action-status: root.lib-action-status;
+
+                select-section(i) => { root.lib-select-section(i); }
+                scan-section(i) => { root.lib-scan-section(i); }
+                select-filter(i) => { root.lib-select-filter(i); }
+                select-item(i) => { root.lib-select-item(i); }
+                refresh-metadata => { root.lib-refresh-metadata(); }
+                open-poster-picker => { root.lib-open-poster-picker(); }
+                toggle-watched => { root.lib-toggle-watched(); }
+                open-fix-match => { root.lib-open-fix-match(); }
+            }
+
+            if root.active-tab == 3: SettingsView {
+                width: 100%;
+                height: 100%;
+                plex-url <=> root.set-plex-url;
+                plex-token <=> root.set-plex-token;
+                plex-pin-code: root.set-plex-pin-code;
+                plex-status-msg: root.set-plex-status;
+                sites: root.set-sites;
+                mappings: root.set-mappings;
+                new-map-local <=> root.set-new-map-local;
+
+                start-pin => { root.set-start-pin(); }
+                save-plex(u, t) => { root.set-save-plex(u, t); }
+                open-filezilla => { root.filezilla-open-modal(); }
+                pick-mapping-folder => { root.set-pick-mapping-folder(); }
+                add-mapping(l, k, t, p) => { root.set-add-mapping(l, k, t, p); }
+                remove-mapping(i) => { root.set-remove-mapping(i); }
+            }
+        }
+    }
+
+    ExistsDialog {
+        width: 100%;
+        height: 100%;
+        open: root.exists-open;
+        file-path: root.exists-path;
+        resolve(choice, apply_all) => {
+            root.exists-open = false;
+            root.exists-resolve(choice, apply_all);
+        }
+    }
+
+    QueueModal {
+        width: 100%;
+        height: 100%;
+        open: root.queue-open;
+        jobs: root.queue-jobs;
+        summary: root.queue-modal-summary;
+        close => { root.queue-open = false; }
+        cancel-job(id) => { root.queue-cancel-job(id); }
+        retry-job(id) => { root.queue-retry-job(id); }
+        cancel-all => { root.queue-cancel-all(); }
+        clear-done => { root.queue-clear-done(); }
+    }
+
+    FileZillaModal {
+        width: 100%;
+        height: 100%;
+        open: root.filezilla-open;
+        source-path: root.filezilla-source;
+        error-text: root.filezilla-error;
+        sites: root.filezilla-sites;
+        skipped: root.filezilla-skipped;
+        close => { root.filezilla-open = false; }
+        browse-file => { root.filezilla-browse(); }
+        toggle-site(i) => { root.filezilla-toggle-site(i); }
+        confirm-import => { root.filezilla-confirm(); }
+    }
+
+    PosterPickerModal {
+        width: 100%;
+        height: 100%;
+        open: root.poster-picker-open;
+        options: root.poster-options;
+        close => { root.poster-picker-open = false; }
+        pick(key) => {
+            root.poster-picker-open = false;
+            root.lib-pick-poster(key);
+        }
+    }
+
+    FixMatchModal {
+        width: 100%;
+        height: 100%;
+        open: root.fix-match-open;
+        query-title <=> root.fix-match-title;
+        query-year <=> root.fix-match-year;
+        candidates: root.fix-match-candidates;
+        close => { root.fix-match-open = false; }
+        search(title, year) => { root.lib-search-match(title, year); }
+        apply-match(guid, name, year) => {
+            root.fix-match-open = false;
+            root.lib-apply-match(guid, name, year);
+        }
+    }
+
+    AssignLibraryModal {
+        width: 100%;
+        height: 100%;
+        open: root.assign-open;
+        local-dir: root.assign-local-dir;
+        sections: root.assign-sections;
+        docker-prefix <=> root.assign-docker-prefix;
+        error-text: root.assign-error;
+        close => { root.assign-open = false; }
+        save(local, key, title, prefix) => {
+            root.assign-open = false;
+            root.gn-save-library-mapping(local, key, title, prefix);
+        }
+    }
+}

@@ -1,0 +1,20 @@
+[package]
+name = "hub-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+directories.workspace = true
+ferry-core.workspace = true
+fs4.workspace = true
+jiff.workspace = true
+keyring.workspace = true
+plex = { path = "../plex" }
+serde.workspace = true
+sysinfo.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+toml.workspace = true
+tracing.workspace = true

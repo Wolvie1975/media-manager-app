@@ -8,10 +8,10 @@ Media hub is one Rust + Slint desktop app that shows what Plex is doing, lets yo
 
 Decided so far (2026-12-12):
 
-- **Desktop app**, like Ferry and tvdash, not a service on the Fedora box. Plex and Tautulli are reached over the network (LAN or Tailscale).
+- **Desktop app**, like Ferry and tvdash, not a service on the Fedora box. Plex is reached over the network (LAN or Tailscale).
 - **Connects to the Plex service** to report and manage: now playing, recently added, server up/down, library scans and metadata fixes.
 - **Downloads** work the way Ferry does today: read-only SFTP/FTPS/FTP, allowed roots only, resumable `.part` files.
-- **Fedora target, Windows dev, RPM on Fedora.** The app runs on the Fedora box. You build and try it on Windows while developing, and the RPM is built on Fedora. Code goes in Wolvie1975/media-manager-app. Planning only for now: no code until you approve this plan.
+- **Fedora target and dev, RPM on Fedora.** Developed on Fedora for Fedora, and packaged as an RPM on Fedora. Ferry stays its own app. Code goes in Wolvie1975/media-manager-app. Planning only for now: no code until you approve this plan.
 
 Concepts: see [Concepts](#concepts) below, and the editable canvas at https://claude.ai/artifact/LAvUXAxTv7v65pYh2NLT3P.
 
@@ -22,7 +22,7 @@ Most of the hard parts already exist: Ferry's core does the downloading and tvda
 | Repo | What it is | Reuse in Media hub |
 | --- | --- | --- |
 | media-downloader-app (Ferry 0.4.1) | Download-only SFTP/FTPS/FTP client, Rust + Slint. `ferry-core` has no UI: path guard, read-only `RemoteFs` trait, transfer engine with queue, resume, free-space check, keyring secrets, host-key trust, FileZilla import | **Use `ferry-core` as is**, as a dependency. Its `Command`/`Event` channel drives the Downloads panel. Reuse the remote-pane and queue Slint widgets as a starting point |
-| tvdash 1.16 | TV dashboard and player, Rust + Slint. `tvdash-media` has `PlexClient` (library, sections, recently added, items), `PlexAdmin` (server info, CPU/memory, bandwidth, activities, scan, refresh, posters, stop a stream) and a small Tautulli client. plex.tv PIN sign-in and server discovery | **Lift the Plex and Tautulli clients** into a shared crate. Reuse PIN sign-in so there is no token to paste. Leave the player, mpv and browser code behind |
+| tvdash 1.16 | TV dashboard and player, Rust + Slint. `tvdash-media` has `PlexClient` (library, sections, recently added, items), `PlexAdmin` (server info, CPU/memory, bandwidth, activities, scan, refresh, posters, stop a stream) and a small Tautulli client. plex.tv PIN sign-in and server discovery | **Lift the Plex client** into a shared crate. Reuse PIN sign-in so there is no token to paste. Leave the player, mpv, Tautulli (deferred to later) and browser code behind |
 | my-dashboard (feature/personal-dashboard) | Axum server + web UI + Tauri, with `dash-core` sources for Plex sessions, history, posters and Tautulli | Small reference for session and history parsing and poster fetching. The dashboard keeps its own Plex card; no code moves out of it |
 | smartclock 0.3 | Full-screen Slint desk clock (alarms, weather, news, assistant) | Nothing direct. Useful patterns: theme and layout scaling in Slint, Windows installer script, RPM packaging |
 
@@ -35,27 +35,27 @@ One Cargo workspace with three crates under the app: Ferry's core for downloads,
 ```
 media-manager-app/
 ├── crates/
-│   ├── ferry-core   ← reused unchanged (SFTP/FTPS/FTP, guard, transfer engine, keyring)
-│   ├── plex         ← new: PlexClient + PlexAdmin + Tautulli, lifted from tvdash-media, own models
+│   ├── plex         ← new: PlexClient + PlexAdmin, lifted from tvdash-media, own models
 │   ├── hub-core     ← new: pollers, app state, "in Plex?" matching, scan-after-copy
 │   └── app          ← new: Slint UI (Home, Get new content, Library, Settings)
+├── Cargo.toml       ← workspace + git dependency on ferry-core (pinned to a tag)
 └── packaging/       ← .desktop, icon, rpm/deb scripts (copied from Ferry)
 ```
 
 | Part | Job | Talks to |
 | --- | --- | --- |
-| `plex` | Typed calls: `/identity`, `/status/sessions`, `/library/sections`, `/library/recentlyAdded`, `/activities`, `/statistics/resources`, scan, refresh, set poster, mark watched, stop stream. Tautulli `get_activity`, `get_history`, `get_home_stats` | Plex on Fedora (port 32400), Tautulli (8181), over LAN or Tailscale |
-| `ferry-core` | Browse allowed roots, queue downloads, resume, check free space | Your SFTP server (media.lan) |
+| `plex` | Typed calls: `/identity`, `/status/sessions`, `/library/sections`, `/library/recentlyAdded`, `/activities`, `/statistics/resources`, scan, refresh, set poster, mark watched, fix match, stop stream | Plex in Docker on Fedora (port 32400), over LAN or Tailscale |
+| `ferry-core` | Git dependency from `media-downloader-app`: browse allowed roots, queue downloads, resume, check free space | Your SFTP server (`media.lan`, separate host) |
 | `hub-core` | Polls Plex every 5 s for sessions and 30 s for health; reads recently added every few minutes; owns the state the UI shows; listens to Ferry `Event::Done` and asks Plex to scan just that folder | `plex`, `ferry-core` |
 | `app` | Slint windows, same dark theme and `#f28c38` accent as Ferry | `hub-core` over channels |
 
 Key behaviours:
 
-1. **Plex status.** Up when `/identity` answers; the header shows uptime, Tautulli state and the SFTP site state.
-2. **In Plex?** Remote folder names like `Orbitfall (2025)` are normalised and matched against library titles and years, so the server list can hide what you already have.
-3. **Scan after copy.** Each download destination can be mapped to a Plex library. When a copy into it finishes, the app calls a partial scan for that path (`/library/sections/{id}/refresh?path=…`).
-4. **Sign-in.** Plex uses tvdash's plex.tv PIN flow; tokens, the Tautulli key and SFTP passwords go in the system keyring, never the config file.
-5. **Config** at `~/.config/media-manager/config.toml`: Plex URL, Tautulli URL, Ferry sites, and destination → library mappings.
+1. **Plex status.** Up when `/identity` answers; the header shows uptime and the SFTP site state.
+2. **In Plex?** Remote folder and file names (movies like `Orbitfall (2025)` and TV shows at show, season, and episode level) are normalised and matched against library titles, years, seasons, and episodes, so the server list can hide what you already have.
+3. **Scan after copy.** Each download destination can be mapped to a Plex library with an optional host-to-container path prefix (since Plex runs in Docker). When a copy into it finishes, the app translates the path and calls a partial scan (`/library/sections/{id}/refresh?path=…`).
+4. **Sign-in.** Plex uses tvdash's plex.tv PIN flow; tokens and SFTP passwords go in the system keyring, never the config file.
+5. **Config** at `~/.config/media-manager/config.toml`: Plex URL, Ferry sites, and destination → library (+ optional Docker path prefix) mappings.
 
 ## Download flow (kept from Ferry)
 
@@ -77,11 +77,11 @@ Media hub uses Ferry's download flow as it is: select, then press Copy. There is
 
 FileZilla import is in v1, and it comes with `ferry-core` (`filezilla.rs`), so it needs only a button and a review screen.
 
-- **Where it looks.** FileZilla's `sitemanager.xml` in the usual places: `~/.config/filezilla`, `~/.filezilla` and the Flatpak folder on Fedora, and `%APPDATA%\FileZilla` on Windows. **Import from file…** also takes a File › Export from another computer.
+- **Where it looks.** FileZilla's `sitemanager.xml` in the usual places on Fedora: `~/.config/filezilla`, `~/.filezilla` and the Flatpak folder. **Import from file…** also takes a File › Export from another computer.
 - **What comes across.** Name, protocol (SFTP, FTPS, FTP), host, port, user, login type, key file, and a saved password if FileZilla stored it readably. Passwords go to the keyring, never the config file.
 - **What doesn't.** Sites with no host or user, or another protocol, are listed as skipped with the reason. Passwords protected by a FileZilla master password can't be read, so the app asks for them on first connect.
 - **After import.** Choose each site's allowed drives (for example Media 1, Media 2) and its default destination folder. Sites already in the app are not duplicated.
-- **Windows to Fedora.** An export made on Windows imports fine on the Fedora box, but key file paths like `C:\Users\…` won't exist there, so the review screen flags them to repoint.
+- **Cross-platform export.** An export made on another OS imports fine on the Fedora box, but key file paths like `C:\Users\…` won't exist there, so the review screen flags them to repoint.
 - **Command line.** `media-manager --import-filezilla [file] --dry-run` shows what would be imported, as `ferry-cli` does today.
 
 ## Features in version 1
@@ -90,17 +90,17 @@ Three screens match the concepts; anything that deletes or changes files on disk
 
 | Screen | v1 | Later |
 | --- | --- | --- |
-| Home | Plex up/down and uptime, Tautulli and SFTP state; now playing (title, user, device, direct play or transcode, progress); recently added for 7 days; Plex CPU, library free space, plays today; download queue | Stop a stream with a message; bandwidth chart; desktop notifications when something is added |
+| Home | Plex up/down and uptime, SFTP state; now playing (title, user, device, direct play or transcode, progress); recently added for 7 days; Plex CPU, library free space; download queue | Tautulli status and `plays today`; stop a stream with a message; bandwidth chart; desktop notifications when something is added |
 | Get new content | Ferry's remote browser with drive switcher, newest first, search, "Hide what Plex has"; select then copy into a mapped library; queue with resume and free-space check | Watch a remote folder and suggest new arrivals; per-site schedules |
 | Library | Libraries with counts and a Scan button; Plex activity (scans, thumbnails); browse a library with filters for recently added, unwatched, missing poster, unmatched, duplicates; item detail with file info; refresh metadata, change poster, mark watched, fix match | Delete from library and disk (asks first); bulk actions; collections |
-| Settings | Plex sign-in by PIN, Tautulli URL and key, Ferry sites (and FileZilla import), destination → library mappings, theme | Several Plex servers |
+| Settings | Plex sign-in by PIN, Ferry sites (and FileZilla import), destination → library (+ Docker path prefix) mappings | Tautulli URL and key; several Plex servers |
 
 ## Build plan
 
 Five phases, each ending in something you can run and check on screen. Nothing starts until you approve the plan and the repo question below.
 
-1. **Scaffold.** Workspace, `ferry-core` brought in as a git dependency on media-downloader-app pinned to a tag, theme copied from Ferry, empty Home window. Because you build on Windows, put Ferry's two Linux-only bits behind `cfg` (`libc::gettid`/`setpriority` in `drives.rs`, and the `/proc` mount scan).
-2. **Plex crate.** Lift `PlexClient`, `PlexAdmin`, Tautulli and PIN sign-in out of `tvdash-media` with their own models; unit tests on saved JSON replies; a live test against your server behind `--ignored`.
+1. **Scaffold.** Workspace, `ferry-core` brought in as a git dependency on `media-downloader-app` pinned to a tag, dark theme copied from Ferry, empty Home window.
+2. **Plex crate.** Lift `PlexClient`, `PlexAdmin` and PIN sign-in out of `tvdash-media` with their own models (plus fix-match endpoints); unit tests on saved JSON replies; a live test against your server behind `--ignored`.
 3. **Home.** Pollers in `hub-core`, the status pills, Now playing, Recently added, stats strip.
 4. **Get new content.** Ferry's server pane, "This computer" pane, Copy strip, exists dialog and queue moved over unchanged, FileZilla import with a review screen, then destination → library mapping, "In Plex?" matching, scan after copy.
 5. **Library and packaging.** Library browser, filters, item actions; Settings; an RPM built on the Fedora box, following Ferry's `scripts/package.sh`.
@@ -110,10 +110,10 @@ Each phase is one branch and one pull request, so you can test before the next o
 ## Open questions
 
 - [x] **Where does the code live?** Wolvie1975/media-manager-app, with `ferry-core` as a git dependency on media-downloader-app.
-- [x] **Which computer runs it?** The Fedora box, so downloads land straight in the Plex folders. Development builds run on Windows; the RPM is built on Fedora.
-- [ ] **Does Ferry stay as its own app** once this app can download, or does this app replace it?
-- [ ] **Is the SFTP server (media.lan) the same machine as Plex,** or a different one?
-- [ ] **On Windows, which Plex URL and test folder** should the dev build use? Plex over Tailscale and a local scratch folder would work.
+- [x] **Which computer runs it?** Developed on Fedora for Fedora, so downloads land straight in the Plex folders and the RPM is built on Fedora.
+- [x] **Does Ferry stay as its own app?** Yes—Ferry stays its own app.
+- [x] **Is the SFTP server (`media.lan`) the same machine as Plex?** No, `media.lan` is a separate machine; Plex runs in Docker on the Fedora box.
+- [x] **What about Tautulli and theme?** Tautulli is deferred to later; v1 is dark-only (no theme toggle).
 
 ## Concepts
 

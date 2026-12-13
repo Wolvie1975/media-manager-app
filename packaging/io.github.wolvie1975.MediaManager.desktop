@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Media Hub
+GenericName=Media Manager
+Comment=Monitor Plex, manage your library, and copy new media over SFTP
+Exec=media-manager
+Icon=io.github.wolvie1975.MediaManager
+Terminal=false
+Categories=AudioVideo;Network;
+Keywords=plex;sftp;media;library;download;
+StartupWMClass=io.github.wolvie1975.MediaManager

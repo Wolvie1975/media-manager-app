@@ -1,0 +1,617 @@
+import { Theme } from "theme.slint";
+
+export struct QueueJobRow {
+    id: int,
+    name: string,
+    status: string,      // "Queued", "Downloading", "Done", "Failed", "Skipped", "Cancelled"
+    progress: float,
+    detail: string,
+    retryable: bool,
+    failed: bool,
+    done: bool,
+    active: bool,
+}
+
+export struct ImportSiteRow {
+    name: string,
+    protocol: string,
+    target: string,
+    note: string,
+    selected: bool,
+}
+
+export struct ImportSkippedRow {
+    name: string,
+    reason: string,
+}
+
+export struct PlexSectionOption {
+    key: string,
+    title: string,
+    kind: string,
+}
+
+component ActionBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    callback clicked();
+
+    height: 32px;
+    border-radius: 6px;
+    background: primary ? Theme.accent : (ta.has-hover ? Theme.line : Theme.panel);
+    border-width: primary ? 0px : 1px;
+    border-color: Theme.line-strong;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        alignment: center;
+
+        Text {
+            text: root.label;
+            color: root.primary ? Theme.accent-ink : Theme.text;
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component ExistsDialog inherits Rectangle {
+    in property <bool> open: false;
+    in property <string> file-path: "";
+    in-out property <bool> apply-all: false;
+
+    callback resolve(int, bool); // 0=Skip, 1=Overwrite, 2=Rename
+
+    visible: open;
+    background: #00000099;
+
+    TouchArea {}
+
+    Rectangle {
+        width: 460px;
+        height: 220px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Theme.panel;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Theme.line-strong;
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+
+            Text {
+                text: "File already exists";
+                color: Theme.text;
+                font-family: Theme.heading;
+                font-size: 16px;
+                font-weight: 700;
+            }
+
+            Text {
+                text: root.file-path;
+                color: Theme.muted;
+                font-family: Theme.mono;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+
+            TouchArea {
+                height: 24px;
+                mouse-cursor: pointer;
+                clicked => { root.apply-all = !root.apply-all; }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+
+                    Rectangle {
+                        width: 16px;
+                        height: 16px;
+                        y: 4px;
+                        border-radius: 4px;
+                        background: root.apply-all ? Theme.accent : Theme.bg;
+                        border-width: 1px;
+                        border-color: root.apply-all ? Theme.accent : Theme.line-strong;
+                    }
+                    Text {
+                        text: "Apply to the rest of this batch";
+                        color: Theme.text;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            Rectangle { vertical-stretch: 1; }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+
+                ActionBtn { label: "Skip"; clicked => { root.resolve(0, root.apply-all); } }
+                ActionBtn { label: "Rename"; clicked => { root.resolve(2, root.apply-all); } }
+                ActionBtn { label: "Overwrite"; primary: true; clicked => { root.resolve(1, root.apply-all); } }
+            }
+        }
+    }
+}
+
+export component QueueModal inherits Rectangle {
+    in property <bool> open: false;
+    in property <[QueueJobRow]> jobs;
+    in property <string> summary: "";
+
+    callback close();
+    callback cancel-job(int);
+    callback retry-job(int);
+    callback cancel-all();
+    callback clear-done();
+
+    visible: open;
+    background: #00000099;
+
+    TouchArea { clicked => { root.close(); } }
+
+    Rectangle {
+        width: 720px;
+        height: 520px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Theme.panel;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Theme.line-strong;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+
+            HorizontalLayout {
+                alignment: space-between;
+
+                VerticalLayout {
+                    spacing: 2px;
+                    Text {
+                        text: "Download Queue";
+                        color: Theme.text;
+                        font-family: Theme.heading;
+                        font-size: 16px;
+                        font-weight: 700;
+                    }
+                    Text {
+                        text: root.summary;
+                        color: Theme.muted;
+                        font-size: 12px;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    ActionBtn { label: "Clear finished"; clicked => { root.clear-done(); } }
+                    ActionBtn { label: "Cancel all"; clicked => { root.cancel-all(); } }
+                    ActionBtn { label: "Close"; primary: true; clicked => { root.close(); } }
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.line; }
+
+            if root.jobs.length == 0: Rectangle {
+                vertical-stretch: 1;
+                Text {
+                    text: "Queue is empty";
+                    color: Theme.muted;
+                    font-size: 13px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            if root.jobs.length > 0: Flickable {
+                vertical-stretch: 1;
+                content-height: queue-list.preferred-height;
+
+                queue-list := VerticalLayout {
+                    spacing: 8px;
+
+                    for job in root.jobs: Rectangle {
+                        height: 60px;
+                        background: Theme.queue-bg;
+                        border-radius: 6px;
+                        border-width: 1px;
+                        border-color: Theme.line;
+
+                        HorizontalLayout {
+                            padding: 10px;
+                            spacing: 12px;
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 4px;
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    Text {
+                                        text: job.name;
+                                        color: Theme.text;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: job.status;
+                                        color: job.done ? Theme.ok : (job.failed ? Theme.danger : Theme.accent);
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                    }
+                                }
+
+                                Rectangle {
+                                    height: 4px;
+                                    border-radius: 2px;
+                                    background: Theme.track;
+                                    Rectangle {
+                                        x: 0;
+                                        y: 0;
+                                        height: 4px;
+                                        width: parent.width * Math.clamp(job.progress, 0.0, 1.0);
+                                        border-radius: 2px;
+                                        background: job.done ? Theme.ok : (job.failed ? Theme.danger : Theme.accent);
+                                    }
+                                }
+
+                                Text {
+                                    text: job.detail;
+                                    color: Theme.muted;
+                                    font-size: 11px;
+                                    overflow: elide;
+                                }
+                            }
+
+                            if job.retryable: ActionBtn {
+                                label: "Retry";
+                                clicked => { root.retry-job(job.id); }
+                            }
+                            if job.active: ActionBtn {
+                                label: "Cancel";
+                                clicked => { root.cancel-job(job.id); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component FileZillaModal inherits Rectangle {
+    in property <bool> open: false;
+    in property <string> source-path: "";
+    in property <string> error-text: "";
+    in property <[ImportSiteRow]> sites;
+    in property <[ImportSkippedRow]> skipped;
+
+    callback close();
+    callback browse-file();
+    callback toggle-site(int);
+    callback confirm-import();
+
+    visible: open;
+    background: #00000099;
+
+    TouchArea { clicked => { root.close(); } }
+
+    Rectangle {
+        width: 680px;
+        height: 500px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Theme.panel;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Theme.line-strong;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                VerticalLayout {
+                    spacing: 2px;
+                    Text {
+                        text: "Import FileZilla Sites";
+                        color: Theme.text;
+                        font-family: Theme.heading;
+                        font-size: 16px;
+                        font-weight: 700;
+                    }
+                    Text {
+                        text: root.source-path != "" ? root.source-path : "No FileZilla sitemanager.xml loaded";
+                        color: Theme.muted;
+                        font-family: Theme.mono;
+                        font-size: 11px;
+                        overflow: elide;
+                    }
+                }
+                ActionBtn { label: "Import from file…"; clicked => { root.browse-file(); } }
+            }
+
+            if root.error-text != "": Rectangle {
+                height: 36px;
+                background: #361d1d;
+                border-radius: 6px;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    Text {
+                        text: root.error-text;
+                        color: Theme.danger;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            Flickable {
+                vertical-stretch: 1;
+                content-height: import-col.preferred-height;
+
+                import-col := VerticalLayout {
+                    spacing: 8px;
+
+                    for site[idx] in root.sites: Rectangle {
+                        height: 54px;
+                        background: Theme.queue-bg;
+                        border-radius: 6px;
+                        border-width: 1px;
+                        border-color: site.selected ? Theme.accent : Theme.line;
+
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.toggle-site(idx); }
+                        }
+
+                        HorizontalLayout {
+                            padding: 10px;
+                            spacing: 12px;
+
+                            Rectangle {
+                                width: 16px;
+                                height: 16px;
+                                y: 9px;
+                                border-radius: 4px;
+                                background: site.selected ? Theme.accent : Theme.bg;
+                                border-width: 1px;
+                                border-color: site.selected ? Theme.accent : Theme.line-strong;
+                            }
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Text {
+                                        text: site.name;
+                                        color: Theme.text;
+                                        font-size: 13px;
+                                        font-weight: 600;
+                                    }
+                                    Text {
+                                        text: site.protocol;
+                                        color: Theme.accent;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                Text {
+                                    text: site.note != "" ? site.target + " · " + site.note : site.target;
+                                    color: Theme.muted;
+                                    font-size: 11px;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                    }
+
+                    if root.skipped.length > 0: HorizontalLayout {
+                        padding-top: 8px;
+                        Text {
+                            text: "Skipped (" + root.skipped.length + ")";
+                            color: Theme.muted;
+                            font-size: 11px;
+                            font-weight: 700;
+                        }
+                    }
+
+                    for skip in root.skipped: Rectangle {
+                        height: 36px;
+                        background: Theme.bg;
+                        border-radius: 6px;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 8px;
+                            Text {
+                                text: skip.name;
+                                color: Theme.muted;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: "— " + skip.reason;
+                                color: Theme.muted;
+                                font-size: 11px;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+                ActionBtn { label: "Cancel"; clicked => { root.close(); } }
+                ActionBtn { label: "Import selected"; primary: true; clicked => { root.confirm-import(); } }
+            }
+        }
+    }
+}
+
+export component AssignLibraryModal inherits Rectangle {
+    in property <bool> open: false;
+    in property <string> local-dir: "";
+    in property <[PlexSectionOption]> sections;
+    in-out property <int> selected-idx: 0;
+    in-out property <string> docker-prefix: "";
+    in property <string> error-text: "";
+
+    callback close();
+    callback save(string, string, string, string); // local_dir, section_key, section_title, docker_prefix
+
+    visible: open;
+    background: #00000099;
+    TouchArea { clicked => { root.close(); } }
+
+    Rectangle {
+        width: 520px;
+        height: 400px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Theme.panel;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Theme.line-strong;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+
+            Text {
+                text: "Assign Folder to Plex Library";
+                color: Theme.text;
+                font-family: Theme.heading;
+                font-size: 16px;
+                font-weight: 700;
+            }
+
+            VerticalLayout {
+                spacing: 4px;
+                Text { text: "Local folder"; color: Theme.muted; font-size: 11px; }
+                Text { text: root.local-dir; color: Theme.text; font-family: Theme.mono; font-size: 12px; overflow: elide; }
+            }
+
+            VerticalLayout {
+                spacing: 6px;
+                vertical-stretch: 1;
+                Text { text: "Plex library"; color: Theme.muted; font-size: 11px; }
+
+                if root.error-text != "": Text {
+                    text: root.error-text;
+                    color: Theme.danger;
+                    font-size: 12px;
+                }
+
+                if root.sections.length == 0 && root.error-text == "": Text {
+                    text: "Loading Plex libraries…";
+                    color: Theme.muted;
+                    font-size: 12px;
+                }
+
+                Flickable {
+                    vertical-stretch: 1;
+                    content-height: sec-list.preferred-height;
+
+                    sec-list := VerticalLayout {
+                        spacing: 6px;
+                        for sec[idx] in root.sections: Rectangle {
+                            height: 40px;
+                            background: idx == root.selected-idx ? Theme.warm : Theme.queue-bg;
+                            border-radius: 6px;
+                            border-width: 1px;
+                            border-color: idx == root.selected-idx ? Theme.accent : Theme.line;
+
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.selected-idx = idx; }
+                            }
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                alignment: space-between;
+                                Text {
+                                    text: sec.title;
+                                    color: idx == root.selected-idx ? Theme.accent : Theme.text;
+                                    font-size: 13px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: sec.kind + " · id " + sec.key;
+                                    color: Theme.muted;
+                                    font-family: Theme.mono;
+                                    font-size: 11px;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            VerticalLayout {
+                spacing: 4px;
+                Text { text: "Optional Docker path prefix (e.g. /data/movies)"; color: Theme.muted; font-size: 11px; }
+                Rectangle {
+                    height: 34px;
+                    background: Theme.bg;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: Theme.line-strong;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        TextInput { text <=> root.docker-prefix; color: Theme.text; font-family: Theme.mono; font-size: 12px; vertical-alignment: center; }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+                ActionBtn { label: "Cancel"; clicked => { root.close(); } }
+                ActionBtn {
+                    label: "Assign library";
+                    primary: true;
+                    clicked => {
+                        if root.selected-idx >= 0 && root.selected-idx < root.sections.length {
+                            root.save(
+                                root.local-dir,
+                                root.sections[root.selected-idx].key,
+                                root.sections[root.selected-idx].title,
+                                root.docker-prefix
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

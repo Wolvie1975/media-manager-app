@@ -1,0 +1,358 @@
+import { Theme } from "theme.slint";
+
+export struct MappingRow {
+    local-dir: string,
+    section-title: string,
+    plex-prefix: string,
+}
+
+export struct SiteSummaryRow {
+    name: string,
+    detail: string,
+}
+
+export component SettingsView inherits Rectangle {
+    // Plex PIN & manual connection
+    in-out property <string> plex-url: "http://192.168.1.100:32400";
+    in-out property <string> plex-token: "";
+    in property <string> plex-pin-code: "";
+    in property <string> plex-status-msg: "";
+
+    // Ferry sites
+    in property <[SiteSummaryRow]> sites;
+
+    // Destination -> Library mappings
+    in property <[MappingRow]> mappings;
+    in-out property <string> new-map-local: "";
+    in-out property <string> new-map-section-key: "1";
+    in-out property <string> new-map-section-title: "Movies";
+    in-out property <string> new-map-prefix: "";
+
+    callback start-pin();
+    callback save-plex(string, string);
+    callback open-filezilla();
+    callback pick-mapping-folder();
+    callback add-mapping(string, string, string, string);
+    callback remove-mapping(int);
+
+    background: Theme.bg;
+
+    Flickable {
+        content-height: settings-col.preferred-height;
+
+        settings-col := VerticalLayout {
+            padding: 24px;
+            spacing: 20px;
+            width: 820px;
+
+            Text {
+                text: "Settings";
+                color: Theme.text;
+                font-family: Theme.heading;
+                font-size: 20px;
+                font-weight: 700;
+            }
+
+            // Plex connection card
+            Rectangle {
+                background: Theme.panel;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: Theme.line;
+
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 12px;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text { text: "Plex Server"; color: Theme.text; font-size: 14px; font-weight: 700; vertical-alignment: center; }
+                        Rectangle {
+                            height: 32px;
+                            border-radius: 6px;
+                            background: Theme.accent;
+                            TouchArea { mouse-cursor: pointer; clicked => { root.start-pin(); } }
+                            HorizontalLayout {
+                                padding-left: 14px;
+                                padding-right: 14px;
+                                Text { text: "Sign in with plex.tv PIN"; color: Theme.accent-ink; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                            }
+                        }
+                    }
+
+                    if root.plex-pin-code != "": Rectangle {
+                        height: 44px;
+                        background: Theme.warm;
+                        border-radius: 6px;
+                        border-width: 1px;
+                        border-color: Theme.accent;
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: 12px;
+                            Text {
+                                text: "Enter code at https://plex.tv/link :";
+                                color: Theme.text;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: root.plex-pin-code;
+                                color: Theme.accent;
+                                font-family: Theme.mono;
+                                font-size: 18px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: "Plex URL"; color: Theme.muted; font-size: 11px; }
+                            Rectangle {
+                                height: 34px;
+                                background: Theme.bg;
+                                border-radius: 6px;
+                                border-width: 1px;
+                                border-color: Theme.line-strong;
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 10px;
+                                    TextInput { text <=> root.plex-url; color: Theme.text; font-family: Theme.mono; font-size: 12px; vertical-alignment: center; }
+                                }
+                            }
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: "Plex Token (stored in keyring)"; color: Theme.muted; font-size: 11px; }
+                            Rectangle {
+                                height: 34px;
+                                background: Theme.bg;
+                                border-radius: 6px;
+                                border-width: 1px;
+                                border-color: Theme.line-strong;
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 10px;
+                                    TextInput {
+                                        text <=> root.plex-token;
+                                        input-type: password;
+                                        color: Theme.text;
+                                        font-family: Theme.mono;
+                                        font-size: 12px;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            height: 34px;
+                            y: 18px;
+                            border-radius: 6px;
+                            background: Theme.bg;
+                            border-width: 1px;
+                            border-color: Theme.line-strong;
+                            TouchArea { mouse-cursor: pointer; clicked => { root.save-plex(root.plex-url, root.plex-token); } }
+                            HorizontalLayout {
+                                padding-left: 14px;
+                                padding-right: 14px;
+                                Text { text: "Save"; color: Theme.text; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                            }
+                        }
+                    }
+
+                    if root.plex-status-msg != "": Text {
+                        text: root.plex-status-msg;
+                        color: Theme.ok;
+                        font-size: 12px;
+                    }
+                }
+            }
+
+            // Ferry SFTP sites card
+            Rectangle {
+                background: Theme.panel;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: Theme.line;
+
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 12px;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text { text: "SFTP / Ferry Sites"; color: Theme.text; font-size: 14px; font-weight: 700; vertical-alignment: center; }
+                        Rectangle {
+                            height: 30px;
+                            border-radius: 6px;
+                            background: Theme.bg;
+                            border-width: 1px;
+                            border-color: Theme.line-strong;
+                            TouchArea { mouse-cursor: pointer; clicked => { root.open-filezilla(); } }
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                Text { text: "Import FileZilla sites…"; color: Theme.text; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                            }
+                        }
+                    }
+
+                    if root.sites.length == 0: Text {
+                        text: "No sites configured. Use FileZilla import or configure in Ferry.";
+                        color: Theme.muted;
+                        font-size: 12px;
+                    }
+
+                    for site in root.sites: Rectangle {
+                        height: 44px;
+                        background: Theme.queue-bg;
+                        border-radius: 6px;
+                        border-width: 1px;
+                        border-color: Theme.line;
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 12px;
+                            Text { text: site.name; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+                            Text { text: site.detail; color: Theme.muted; font-family: Theme.mono; font-size: 12px; vertical-alignment: center; }
+                        }
+                    }
+                }
+            }
+
+            // Destination -> Library mappings card
+            Rectangle {
+                background: Theme.panel;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: Theme.line;
+
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 12px;
+
+                    Text { text: "Destination → Plex Library Mappings (Docker path translation)"; color: Theme.text; font-size: 14px; font-weight: 700; }
+
+                    for m[idx] in root.mappings: Rectangle {
+                        height: 48px;
+                        background: Theme.queue-bg;
+                        border-radius: 6px;
+                        border-width: 1px;
+                        border-color: Theme.line;
+
+                        HorizontalLayout {
+                            padding: 10px;
+                            spacing: 10px;
+                            Text { horizontal-stretch: 1; text: m.local-dir; color: Theme.text; font-family: Theme.mono; font-size: 12px; vertical-alignment: center; overflow: elide; }
+                            Text { text: "→ " + m.section-title; color: Theme.accent; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                            if m.plex-prefix != "": Text { text: "(" + m.plex-prefix + ")"; color: Theme.muted; font-family: Theme.mono; font-size: 11px; vertical-alignment: center; }
+                            Rectangle {
+                                height: 26px;
+                                border-radius: 4px;
+                                background: Theme.panel;
+                                border-width: 1px;
+                                border-color: Theme.line-strong;
+                                TouchArea { mouse-cursor: pointer; clicked => { root.remove-mapping(idx); } }
+                                HorizontalLayout { padding-left: 8px; padding-right: 8px; Text { text: "Remove"; color: Theme.danger; font-size: 11px; vertical-alignment: center; } }
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Rectangle {
+                            horizontal-stretch: 2;
+                            height: 34px;
+                            background: Theme.bg;
+                            border-radius: 6px;
+                            border-width: 1px;
+                            border-color: Theme.line-strong;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                TextInput { text <=> root.new-map-local; color: Theme.text; font-family: Theme.mono; font-size: 12px; vertical-alignment: center; }
+                            }
+                        }
+                        Rectangle {
+                            height: 34px;
+                            border-radius: 6px;
+                            background: Theme.bg;
+                            border-width: 1px;
+                            border-color: Theme.line-strong;
+                            TouchArea { mouse-cursor: pointer; clicked => { root.pick-mapping-folder(); } }
+                            HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Browse…"; color: Theme.text; font-size: 12px; vertical-alignment: center; } }
+                        }
+                        Rectangle {
+                            width: 54px;
+                            height: 34px;
+                            background: Theme.bg;
+                            border-radius: 6px;
+                            border-width: 1px;
+                            border-color: Theme.line-strong;
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                TextInput { text <=> root.new-map-section-key; color: Theme.text; font-family: Theme.mono; font-size: 12px; vertical-alignment: center; }
+                            }
+                        }
+                        Rectangle {
+                            width: 110px;
+                            height: 34px;
+                            background: Theme.bg;
+                            border-radius: 6px;
+                            border-width: 1px;
+                            border-color: Theme.line-strong;
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                TextInput { text <=> root.new-map-section-title; color: Theme.text; font-size: 12px; vertical-alignment: center; }
+                            }
+                        }
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: 34px;
+                            background: Theme.bg;
+                            border-radius: 6px;
+                            border-width: 1px;
+                            border-color: Theme.line-strong;
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                TextInput { text <=> root.new-map-prefix; color: Theme.text; font-family: Theme.mono; font-size: 12px; vertical-alignment: center; }
+                            }
+                        }
+                        Rectangle {
+                            height: 34px;
+                            border-radius: 6px;
+                            background: Theme.accent;
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.add-mapping(root.new-map-local, root.new-map-section-key, root.new-map-section-title, root.new-map-prefix);
+                                }
+                            }
+                            HorizontalLayout {
+                                padding-left: 14px;
+                                padding-right: 14px;
+                                Text { text: "Add"; color: Theme.accent-ink; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                            }
+                        }
+                    }
+                    Text {
+                        text: "Fields: Local folder | Section ID (e.g. 1) | Section name (e.g. Movies) | Optional Docker path (e.g. /data/movies)";
+                        color: Theme.muted;
+                        font-size: 11px;
+                    }
+                }
+            }
+        }
+    }
+}
