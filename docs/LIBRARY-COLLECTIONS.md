@@ -165,9 +165,18 @@ Tautulli: add `home_stats(stat, days)` (port of tvdash's `tautulli.rs`) to where
 - UI: `ui/library/` with `subbar.slint`, `overview.slint`, `browse.slint`, `collections.slint`, `collection.slint`, `movie.slint`, `show.slint`, `edit_details.slint`, `poster_dialog.slint`, `smart_builder.slint`, plus shared `poster_card.slint` and `shelf.slint`. Move today's `library.slint` to be the Manage page.
 - Rust: split `src/library.rs` into `src/library/{mod,overview,browse,collections,detail,edit,smart}.rs`. Poster images go through the existing poster cache.
 
+## App icon
+
+Jason chose option B, the library grid (`docs/concepts/icon/icon-options.png`). It has no play triangle, because the app isn't a player.
+
+- `packaging/io.github.wolvie1975.MediaManager.svg` already holds the new icon in this PR, so the RPM picks it up with no change to `Cargo.toml`.
+- Window icon: set `icon: @image-url("../../../docs/concepts/icon/app-icon-256.png");` on `AppWindow` in `crates/app/ui/app.slint`, or copy the PNG into `crates/app/ui/assets/` and point there.
+- Windows exe icon: embed `docs/concepts/icon/app-icon.ico` (16, 32, 48 and 256 px) from `crates/app/build.rs` using `winresource` or `embed-resource`, under `#[cfg(windows)]` only. It mustn't affect the Fedora build.
+- Source of truth is `docs/concepts/icon/app-icon.svg`. Regenerate the PNG and ICO from it if it changes.
+
 ## Suggested PRs
 
-1. Plex reads and models, sub bar, Overview, Browse.
+1. App icon (window and Windows exe), Plex reads and models, sub bar, Overview, Browse.
 2. Collections grid, Collection page (read-only), Movie and Show pages with watched toggles.
 3. Edit details (fields, tags, locks), Change poster and background (upload and URL), Fix match from the detail pages.
 4. Smart collection builder: create, edit filters, live count, show on home.
