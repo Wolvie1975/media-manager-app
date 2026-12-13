@@ -55,6 +55,7 @@ pub struct DownloadController {
 
     pub active_site_idx: usize,
     pub active_root_idx: usize,
+    pub site_connected: bool,
     pub current_dir: String,
     pub raw_entries: Vec<RemoteEntry>,
     pub visible_entries: Vec<RemoteEntry>,
@@ -120,6 +121,7 @@ impl DownloadController {
             engine_tx,
             active_site_idx: 0,
             active_root_idx: 0,
+            site_connected: false,
             current_dir,
             raw_entries: Vec::new(),
             visible_entries: Vec::new(),
@@ -332,11 +334,13 @@ impl DownloadController {
                         app.set_gn_loading(false);
                         match result {
                             Ok(entries) => {
+                                c.site_connected = true;
                                 c.raw_entries = entries;
                                 c.selected_paths.clear();
                                 c.recompute_visible();
                             }
                             Err(err) => {
+                                c.site_connected = false;
                                 app.set_gn_error_banner(err.into());
                             }
                         }
@@ -345,6 +349,17 @@ impl DownloadController {
                 }
             });
         });
+    }
+
+    pub fn disconnect_remote(&mut self, app: &AppWindow) {
+        self.site_connected = false;
+        self.raw_entries.clear();
+        self.visible_entries.clear();
+        self.selected_paths.clear();
+        app.set_gn_error_banner("".into());
+        app.set_sftp_pill_detail("SFTP · disconnected".into());
+        app.set_sftp_pill_color(crate::COLOR_MUTED);
+        self.sync_ui(app);
     }
 
     pub fn recompute_visible(&mut self) {
@@ -377,8 +392,14 @@ impl DownloadController {
         let site_opt = self.sites.read().unwrap().get(self.active_site_idx).cloned();
         if let Some(site) = &site_opt {
             app.set_gn_site_configured(true);
+            app.set_gn_site_connected(self.site_connected);
             app.set_gn_site_label(site.name.to_uppercase().into());
             app.set_gn_site_detail(format!("{} · read-only", protocol_label(site.protocol)).into());
+            if self.site_connected {
+                app.set_sftp_pill_label(site.name.clone().into());
+                app.set_sftp_pill_detail("SFTP · connected".into());
+                app.set_sftp_pill_color(crate::COLOR_OK);
+            }
 
             let chips: Vec<RootChip> = site
                 .roots
@@ -399,6 +420,7 @@ impl DownloadController {
             app.set_gn_can_go_up(!at_root && self.current_dir != "/");
         } else {
             app.set_gn_site_configured(false);
+            app.set_gn_site_connected(false);
             app.set_gn_roots(ModelRc::new(VecModel::from(Vec::<RootChip>::new())));
             app.set_gn_can_go_up(false);
         }

@@ -1027,6 +1027,21 @@ fn wire_download_callbacks(
     });
 
     let w = ui.as_weak();
+    ui.on_gn_disconnect_remote(move || {
+        if let Some(app) = w.upgrade() {
+            with_downloads(|c| c.disconnect_remote(&app));
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_gn_connect_remote(move || {
+        let w = w.clone();
+        if let Some(app) = w.upgrade() {
+            with_downloads(|c| c.load_remote_dir(&app, w));
+        }
+    });
+
+    let w = ui.as_weak();
     ui.on_gn_search_changed(move |q| {
         if let Some(app) = w.upgrade() {
             with_downloads(|c| {

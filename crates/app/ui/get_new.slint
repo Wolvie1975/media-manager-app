@@ -36,6 +36,7 @@ export component GetNewView inherits Rectangle {
     in property <string> site-label: "SFTP";
     in property <string> site-detail: "SFTP · read-only";
     in property <bool> site-configured: false;
+    in property <bool> site-connected: false;
     in property <[RootChip]> roots;
     in property <string> breadcrumb: "/";
     in property <bool> can-go-up: false;
@@ -76,6 +77,8 @@ export component GetNewView inherits Rectangle {
     callback open-queue();
     callback open-filezilla();
     callback refresh-remote();
+    callback disconnect-remote();
+    callback connect-remote();
 
     background: Theme.bg;
 
@@ -145,7 +148,7 @@ export component GetNewView inherits Rectangle {
                             }
                         }
 
-                        Rectangle {
+                        if root.site-configured: Rectangle {
                             height: 28px;
                             border-radius: 6px;
                             background: Theme.panel;
@@ -162,6 +165,35 @@ export component GetNewView inherits Rectangle {
                                     text: root.loading ? "Loading…" : "Refresh";
                                     color: Theme.muted;
                                     font-size: 12px;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        if root.site-configured: Rectangle {
+                            height: 28px;
+                            border-radius: 6px;
+                            background: root.site-connected ? #361d1d : Theme.accent;
+                            border-width: root.site-connected ? 1px : 0px;
+                            border-color: Theme.danger;
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    if root.site-connected {
+                                        root.disconnect-remote();
+                                    } else {
+                                        root.connect-remote();
+                                    }
+                                }
+                            }
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                Text {
+                                    text: root.site-connected ? "Disconnect" : "Connect";
+                                    color: root.site-connected ? Theme.danger : Theme.accent-ink;
+                                    font-size: 12px;
+                                    font-weight: 600;
                                     vertical-alignment: center;
                                 }
                             }
@@ -355,7 +387,28 @@ export component GetNewView inherits Rectangle {
                             }
                         }
 
-                        if root.site-configured: Flickable {
+                        if root.site-configured && !root.site-connected && !root.loading && root.entries.length == 0: Rectangle {
+                            vertical-stretch: 1;
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 10px;
+                                Text {
+                                    text: "Disconnected from " + root.site-label;
+                                    color: Theme.text;
+                                    font-size: 14px;
+                                    font-weight: 600;
+                                    horizontal-alignment: center;
+                                }
+                                Text {
+                                    text: "Click Connect above to browse files on this server.";
+                                    color: Theme.muted;
+                                    font-size: 12px;
+                                    horizontal-alignment: center;
+                                }
+                            }
+                        }
+
+                        if root.site-configured && (root.site-connected || root.loading || root.entries.length > 0): Flickable {
                             vertical-stretch: 1;
                             content-height: rows-col.preferred-height;
 

@@ -168,6 +168,7 @@ export component AppWindow inherits Window {
     in property <string> gn-site-label: "SFTP";
     in property <string> gn-site-detail: "SFTP · read-only";
     in property <bool> gn-site-configured: false;
+    in property <bool> gn-site-connected: false;
     in property <[RootChip]> gn-roots;
     in property <string> gn-breadcrumb: "/";
     in property <bool> gn-can-go-up: false;
@@ -375,6 +376,8 @@ export component AppWindow inherits Window {
     callback gn-save-library-mapping(string, string, string, string);
     callback gn-browse-folder();
     callback gn-refresh-remote();
+    callback gn-disconnect-remote();
+    callback gn-connect-remote();
     callback exists-resolve(int, bool);
     callback queue-cancel-job(int);
     callback queue-retry-job(int);
@@ -582,6 +585,7 @@ export component AppWindow inherits Window {
                 site-label: root.gn-site-label;
                 site-detail: root.gn-site-detail;
                 site-configured: root.gn-site-configured;
+                site-connected: root.gn-site-connected;
                 roots: root.gn-roots;
                 breadcrumb: root.gn-breadcrumb;
                 can-go-up: root.gn-can-go-up;
@@ -618,6 +622,8 @@ export component AppWindow inherits Window {
                 open-queue => { root.queue-open = true; }
                 open-filezilla => { root.filezilla-open-modal(); }
                 refresh-remote => { root.gn-refresh-remote(); }
+                disconnect-remote => { root.gn-disconnect-remote(); }
+                connect-remote => { root.gn-connect-remote(); }
             }
 
             if root.active-tab == 2: VerticalLayout {
