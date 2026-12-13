@@ -10,6 +10,8 @@ repository.workspace = true
 anyhow.workspace = true
 ferry-core.workspace = true
 hub-core = { path = "../hub-core" }
+image.workspace = true
+jiff.workspace = true
 plex = { path = "../plex" }
 slint.workspace = true
 tokio.workspace = true
