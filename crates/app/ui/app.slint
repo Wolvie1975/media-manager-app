@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { HomeView, RecentRow, SessionRow } from "home.slint";
-import { DestCard, GetNewView, RemoteRow, RootChip } from "get_new.slint";
+import { DestCard, GetNewView, LocalEntryRow, RemoteRow, RootChip } from "get_new.slint";
 import {
     ExistsDialog,
     FileZillaModal,
@@ -27,6 +27,7 @@ export {
     RootChip,
     RemoteRow,
     DestCard,
+    LocalEntryRow,
     QueueJobRow,
     ImportSiteRow,
     ImportSkippedRow,
@@ -156,6 +157,8 @@ export component AppWindow inherits Window {
     in property <string> gn-selected-size: "0 B";
     in property <string> gn-dest-path: "";
     in property <[DestCard]> gn-destinations;
+    in property <[LocalEntryRow]> gn-local-entries;
+    in property <bool> gn-local-can-go-up: false;
     in property <string> gn-queue-headline: "No active downloads";
     in property <float> gn-queue-progress: 0.0;
     in property <string> gn-queue-summary: "2 workers · resumes from .part · Plex scans when batch finishes";
@@ -219,6 +222,8 @@ export component AppWindow inherits Window {
     callback gn-double-click-entry(int);
     callback gn-copy-selected();
     callback gn-select-destination(int);
+    callback gn-local-go-up();
+    callback gn-local-click-entry(int);
     callback gn-browse-folder();
     callback gn-refresh-remote();
     callback exists-resolve(int, bool);
@@ -390,6 +395,8 @@ export component AppWindow inherits Window {
                 selected-size: root.gn-selected-size;
                 dest-path: root.gn-dest-path;
                 destinations: root.gn-destinations;
+                local-entries: root.gn-local-entries;
+                local-can-go-up: root.gn-local-can-go-up;
                 queue-headline: root.gn-queue-headline;
                 queue-progress: root.gn-queue-progress;
                 queue-summary: root.gn-queue-summary;
@@ -404,6 +411,8 @@ export component AppWindow inherits Window {
                 double-click-entry(i) => { root.gn-double-click-entry(i); }
                 copy-selected => { root.gn-copy-selected(); }
                 select-destination(i) => { root.gn-select-destination(i); }
+                local-go-up => { root.gn-local-go-up(); }
+                local-click-entry(i) => { root.gn-local-click-entry(i); }
                 browse-folder => { root.gn-browse-folder(); }
                 open-queue => { root.queue-open = true; }
                 open-filezilla => { root.filezilla-open-modal(); }

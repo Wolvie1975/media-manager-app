@@ -15,7 +15,7 @@ use tokio::runtime::Runtime;
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::{
-    AppWindow, DestCard, ImportSiteRow, ImportSkippedRow, QueueJobRow, RemoteRow, RootChip, format,
+    AppWindow, DestCard, ImportSiteRow, ImportSkippedRow, LocalEntryRow, QueueJobRow, RemoteRow, RootChip, format,
 };
 
 #[derive(Clone)]
@@ -64,6 +64,8 @@ pub struct DownloadController {
 
     pub destinations: Vec<DestOption>,
     pub active_dest_idx: usize,
+    pub current_local_dir: PathBuf,
+    pub local_entries: Vec<(String, PathBuf, bool, u64)>,
     pub library_index: Arc<RwLock<PlexLibraryIndex>>,
 
     pub queue: Vec<QueueEntry>,
@@ -93,6 +95,10 @@ impl DownloadController {
         };
 
         let destinations = build_destinations(&hub_config.read().unwrap());
+        let current_local_dir = destinations
+            .first()
+            .map(|d| d.path.clone())
+            .unwrap_or_else(|| PathBuf::from("/"));
         let current_dir = ferry_config
             .sites
             .first()
@@ -102,7 +108,7 @@ impl DownloadController {
 
         let library_index = Arc::new(RwLock::new(PlexLibraryIndex::new()));
 
-        let ctrl = Self {
+        let mut ctrl = Self {
             runtime: runtime.clone(),
             hub_config: hub_config.clone(),
             poller,
@@ -122,6 +128,8 @@ impl DownloadController {
             hide_in_plex: false,
             destinations,
             active_dest_idx: 0,
+            current_local_dir,
+            local_entries: Vec::new(),
             library_index: library_index.clone(),
             queue: Vec::new(),
             pending_exists: Vec::new(),
@@ -141,7 +149,54 @@ impl DownloadController {
             }
         });
 
+        ctrl.refresh_local_dir();
         ctrl
+    }
+
+    pub fn refresh_local_dir(&mut self) {
+        let mut entries = Vec::new();
+        if let Ok(rd) = std::fs::read_dir(&self.current_local_dir) {
+            for entry in rd.flatten() {
+                let name = entry.file_name().to_string_lossy().to_string();
+                if name.starts_with('.') {
+                    continue;
+                }
+                let path = entry.path();
+                let meta = entry.metadata().ok();
+                let is_dir = meta.as_ref().is_some_and(|m| m.is_dir());
+                let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+                entries.push((name, path, is_dir, size));
+            }
+        }
+        entries.sort_by(|a, b| {
+            b.2.cmp(&a.2)
+                .then_with(|| a.0.to_ascii_lowercase().cmp(&b.0.to_ascii_lowercase()))
+        });
+        self.local_entries = entries;
+    }
+
+    pub fn select_destination(&mut self, idx: usize) {
+        if let Some(dest) = self.destinations.get(idx) {
+            self.active_dest_idx = idx;
+            self.current_local_dir = dest.path.clone();
+            self.refresh_local_dir();
+        }
+    }
+
+    pub fn local_go_up(&mut self) {
+        if let Some(parent) = self.current_local_dir.parent() {
+            self.current_local_dir = parent.to_path_buf();
+            self.refresh_local_dir();
+        }
+    }
+
+    pub fn local_enter(&mut self, idx: usize) {
+        if let Some((_, path, is_dir, _)) = self.local_entries.get(idx)
+            && *is_dir
+        {
+            self.current_local_dir = path.clone();
+            self.refresh_local_dir();
+        }
     }
 
     pub fn refresh_destinations(&mut self, cfg: &HubConfig) {
@@ -356,9 +411,22 @@ impl DownloadController {
         app.set_gn_selected_size(format::format_bytes(sel_bytes).into());
 
         // Destinations
-        if let Some(dest) = self.destinations.get(self.active_dest_idx) {
-            app.set_gn_dest_path(dest.path.to_string_lossy().to_string().into());
-        }
+        app.set_gn_dest_path(self.current_local_dir.to_string_lossy().to_string().into());
+        app.set_gn_local_can_go_up(self.current_local_dir.parent().is_some());
+        let local_rows: Vec<LocalEntryRow> = self
+            .local_entries
+            .iter()
+            .map(|(name, _, is_dir, size)| LocalEntryRow {
+                name: name.clone().into(),
+                is_dir: *is_dir,
+                size_text: if *is_dir {
+                    "—".into()
+                } else {
+                    format::format_bytes(*size).into()
+                },
+            })
+            .collect();
+        app.set_gn_local_entries(ModelRc::new(VecModel::from(local_rows)));
         let dest_cards: Vec<DestCard> = self
             .destinations
             .iter()
@@ -447,9 +515,9 @@ impl DownloadController {
         let Some(site) = self.sites.read().unwrap().get(self.active_site_idx).cloned() else {
             return;
         };
-        let Some(dest) = self.destinations.get(self.active_dest_idx) else {
+        if self.destinations.is_empty() && !self.current_local_dir.exists() {
             return;
-        };
+        }
         let items: Vec<RemoteEntry> = self
             .visible_entries
             .iter()
@@ -463,7 +531,7 @@ impl DownloadController {
         let _ = self.engine_tx.send(Command::Copy {
             site_id: site.id,
             items,
-            local_dir: dest.path.clone(),
+            local_dir: self.current_local_dir.clone(),
         });
         app.set_gn_queue_headline("Checking…".into());
     }
@@ -543,6 +611,10 @@ impl DownloadController {
                     completed_dir = Some(q.local_dir.clone());
                     completed_name = q.name.clone();
                 }
+
+                // Refresh local folder listing so finished files appear immediately.
+                self.refresh_local_dir();
+                self.sync_ui(app);
 
                 // Trigger Plex partial scan once all active jobs for this folder finish.
                 if let Some(dir) = completed_dir {

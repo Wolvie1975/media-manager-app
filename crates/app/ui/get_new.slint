@@ -26,6 +26,12 @@ export struct DestCard {
     selected: bool,
 }
 
+export struct LocalEntryRow {
+    name: string,
+    is-dir: bool,
+    size-text: string,
+}
+
 export component GetNewView inherits Rectangle {
     in property <string> site-label: "SFTP";
     in property <string> site-detail: "SFTP · read-only";
@@ -45,6 +51,8 @@ export component GetNewView inherits Rectangle {
     // Right pane: This computer
     in property <string> dest-path: "";
     in property <[DestCard]> destinations;
+    in property <[LocalEntryRow]> local-entries;
+    in property <bool> local-can-go-up: false;
 
     // Bottom-right queue summary
     in property <string> queue-headline: "No active downloads";
@@ -61,6 +69,8 @@ export component GetNewView inherits Rectangle {
     callback double-click-entry(int);
     callback copy-selected();
     callback select-destination(int);
+    callback local-go-up();
+    callback local-click-entry(int);
     callback browse-folder();
     callback open-queue();
     callback open-filezilla();
@@ -533,14 +543,14 @@ export component GetNewView inherits Rectangle {
                 }
 
                 Flickable {
-                    vertical-stretch: 1;
+                    height: 170px;
                     content-height: dest-col.preferred-height;
 
                     dest-col := VerticalLayout {
-                        spacing: 10px;
+                        spacing: 8px;
 
                         for dest[idx] in root.destinations: Rectangle {
-                            height: 76px;
+                            height: 68px;
                             background: Theme.panel;
                             border-radius: Theme.radius;
                             border-width: 1px;
@@ -552,14 +562,14 @@ export component GetNewView inherits Rectangle {
                             }
 
                             HorizontalLayout {
-                                padding: 14px;
-                                spacing: 14px;
+                                padding: 12px;
+                                spacing: 12px;
 
                                 // Disk usage indicator bar/ring
                                 Rectangle {
-                                    width: 44px;
-                                    height: 44px;
-                                    border-radius: 22px;
+                                    width: 40px;
+                                    height: 40px;
+                                    border-radius: 20px;
                                     background: Theme.track;
                                     border-width: 4px;
                                     border-color: dest.used-ratio >= 0.85 ? Theme.danger : Theme.accent;
@@ -591,7 +601,7 @@ export component GetNewView inherits Rectangle {
 
                                 Rectangle {
                                     height: 22px;
-                                    y: 13px;
+                                    y: 11px;
                                     border-radius: 4px;
                                     background: dest.watched ? Theme.track : Theme.bg;
                                     border-width: 1px;
@@ -603,6 +613,105 @@ export component GetNewView inherits Rectangle {
                                         Text {
                                             text: dest.plex-badge;
                                             color: dest.watched ? Theme.text : Theme.muted;
+                                            font-size: 11px;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Inline subfolder browser for the selected destination
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: Theme.panel;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: Theme.line;
+                    clip: true;
+
+                    VerticalLayout {
+                        Rectangle {
+                            height: 32px;
+                            background: Theme.queue-bg;
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                spacing: 10px;
+
+                                if root.local-can-go-up: TouchArea {
+                                    width: l-up.preferred-width;
+                                    mouse-cursor: pointer;
+                                    clicked => { root.local-go-up(); }
+                                    l-up := Text {
+                                        text: "← Up";
+                                        color: Theme.accent;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: root.dest-path;
+                                    color: Theme.muted;
+                                    font-family: Theme.mono;
+                                    font-size: 11px;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                        Rectangle { height: 1px; background: Theme.line; }
+
+                        if root.local-entries.length == 0: Rectangle {
+                            vertical-stretch: 1;
+                            Text {
+                                text: "Folder is empty";
+                                color: Theme.muted;
+                                font-size: 12px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        if root.local-entries.length > 0: Flickable {
+                            vertical-stretch: 1;
+                            content-height: l-rows.preferred-height;
+
+                            l-rows := VerticalLayout {
+                                for le[idx] in root.local-entries: Rectangle {
+                                    height: 32px;
+                                    background: transparent;
+
+                                    TouchArea {
+                                        mouse-cursor: le.is-dir ? pointer : default;
+                                        clicked => {
+                                            if le.is-dir {
+                                                root.local-click-entry(idx);
+                                            }
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        padding-left: 12px;
+                                        padding-right: 12px;
+                                        spacing: 8px;
+
+                                        Text {
+                                            horizontal-stretch: 1;
+                                            text: le.is-dir ? "📁 " + le.name : le.name;
+                                            color: le.is-dir ? Theme.text : Theme.muted;
+                                            font-size: 12px;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            text: le.size-text;
+                                            color: Theme.muted;
                                             font-size: 11px;
                                             vertical-alignment: center;
                                         }

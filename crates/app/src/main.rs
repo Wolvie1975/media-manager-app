@@ -432,10 +432,28 @@ fn wire_download_callbacks(ui: &AppWindow) {
     ui.on_gn_select_destination(move |idx| {
         if let Some(app) = w.upgrade() {
             with_downloads(|c| {
-                if (idx as usize) < c.destinations.len() {
-                    c.active_dest_idx = idx as usize;
-                    c.sync_ui(&app);
-                }
+                c.select_destination(idx as usize);
+                c.sync_ui(&app);
+            });
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_gn_local_go_up(move || {
+        if let Some(app) = w.upgrade() {
+            with_downloads(|c| {
+                c.local_go_up();
+                c.sync_ui(&app);
+            });
+        }
+    });
+
+    let w = ui.as_weak();
+    ui.on_gn_local_click_entry(move |idx| {
+        if let Some(app) = w.upgrade() {
+            with_downloads(|c| {
+                c.local_enter(idx as usize);
+                c.sync_ui(&app);
             });
         }
     });
@@ -447,7 +465,7 @@ fn wire_download_callbacks(ui: &AppWindow) {
         {
             with_downloads(|c| {
                 if let Some(pos) = c.destinations.iter().position(|d| d.path == folder) {
-                    c.active_dest_idx = pos;
+                    c.select_destination(pos);
                 } else {
                     let name = folder
                         .file_name()
@@ -456,11 +474,11 @@ fn wire_download_callbacks(ui: &AppWindow) {
                         .to_owned();
                     c.destinations.push(DestOption {
                         name,
-                        path: folder,
+                        path: folder.clone(),
                         plex_badge: "Not watched".to_owned(),
                         watched: false,
                     });
-                    c.active_dest_idx = c.destinations.len() - 1;
+                    c.select_destination(c.destinations.len() - 1);
                 }
                 c.sync_ui(&app);
             });
