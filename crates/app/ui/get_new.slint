@@ -369,7 +369,11 @@ export component GetNewView inherits Rectangle {
                                     TouchArea {
                                         mouse-cursor: pointer;
                                         clicked => {
-                                            root.click-entry(idx, false, false);
+                                            if entry.is-dir {
+                                                root.double-click-entry(idx);
+                                            } else {
+                                                root.click-entry(idx, false, false);
+                                            }
                                         }
                                         double-clicked => {
                                             root.double-click-entry(idx);
@@ -385,18 +389,29 @@ export component GetNewView inherits Rectangle {
                                             horizontal-stretch: 1;
                                             spacing: 10px;
 
+                                            // Checkbox has its own TouchArea so folders can be selected for copying
+                                            // without opening them.
                                             Rectangle {
-                                                width: 15px;
-                                                height: 15px;
-                                                y: 11.5px;
-                                                border-radius: 4px;
-                                                background: entry.selected ? Theme.accent : Theme.bg;
-                                                border-width: 1px;
-                                                border-color: entry.selected ? Theme.accent : Theme.line-strong;
+                                                width: 24px;
+                                                height: 38px;
+                                                TouchArea {
+                                                    mouse-cursor: pointer;
+                                                    clicked => { root.click-entry(idx, false, false); }
+                                                }
+                                                Rectangle {
+                                                    x: 0;
+                                                    y: 11.5px;
+                                                    width: 15px;
+                                                    height: 15px;
+                                                    border-radius: 4px;
+                                                    background: entry.selected ? Theme.accent : Theme.bg;
+                                                    border-width: 1px;
+                                                    border-color: entry.selected ? Theme.accent : Theme.line-strong;
+                                                }
                                             }
 
                                             Text {
-                                                text: entry.is-dir ? "📁 " + entry.name : entry.name;
+                                                text: entry.is-dir ? "📁 " + entry.name + "  ›" : entry.name;
                                                 color: Theme.text;
                                                 font-size: 13px;
                                                 vertical-alignment: center;
