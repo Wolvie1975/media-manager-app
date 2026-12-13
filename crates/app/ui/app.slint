@@ -1,7 +1,25 @@
 import { Theme } from "theme.slint";
 import { HomeView, RecentRow, SessionRow } from "home.slint";
+import { DestCard, GetNewView, RemoteRow, RootChip } from "get_new.slint";
+import {
+    ExistsDialog,
+    FileZillaModal,
+    ImportSiteRow,
+    ImportSkippedRow,
+    QueueJobRow,
+    QueueModal,
+} from "dialogs.slint";
 
-export { SessionRow, RecentRow }
+export {
+    SessionRow,
+    RecentRow,
+    RootChip,
+    RemoteRow,
+    DestCard,
+    QueueJobRow,
+    ImportSiteRow,
+    ImportSkippedRow,
+}
 
 component NavTab inherits Rectangle {
     in property <string> label;
@@ -103,6 +121,62 @@ export component AppWindow inherits Window {
     in property <string> plex-cpu: "--";
     in property <string> library-free: "--";
 
+    // Get new content state
+    in property <string> gn-site-label: "SFTP";
+    in property <string> gn-site-detail: "SFTP · read-only";
+    in property <bool> gn-site-configured: false;
+    in property <[RootChip]> gn-roots;
+    in property <string> gn-breadcrumb: "/";
+    in property <bool> gn-can-go-up: false;
+    in-out property <string> gn-search-query: "";
+    in-out property <bool> gn-newest-first: true;
+    in-out property <bool> gn-hide-in-plex: false;
+    in property <bool> gn-loading: false;
+    in property <string> gn-error-banner: "";
+    in property <[RemoteRow]> gn-entries;
+    in property <int> gn-selected-count: 0;
+    in property <string> gn-selected-size: "0 B";
+    in property <string> gn-dest-path: "";
+    in property <[DestCard]> gn-destinations;
+    in property <string> gn-queue-headline: "No active downloads";
+    in property <float> gn-queue-progress: 0.0;
+    in property <string> gn-queue-summary: "2 workers · resumes from .part · Plex scans when batch finishes";
+    in property <bool> gn-queue-active: false;
+
+    // Modals
+    in-out property <bool> exists-open: false;
+    in property <string> exists-path: "";
+    in-out property <bool> queue-open: false;
+    in property <[QueueJobRow]> queue-jobs;
+    in property <string> queue-modal-summary: "";
+    in-out property <bool> filezilla-open: false;
+    in property <string> filezilla-source: "";
+    in property <string> filezilla-error: "";
+    in property <[ImportSiteRow]> filezilla-sites;
+    in property <[ImportSkippedRow]> filezilla-skipped;
+
+    // Callbacks
+    callback gn-select-root(int);
+    callback gn-go-up();
+    callback gn-search-changed(string);
+    callback gn-toggle-newest();
+    callback gn-toggle-hide-plex();
+    callback gn-click-entry(int, bool, bool);
+    callback gn-double-click-entry(int);
+    callback gn-copy-selected();
+    callback gn-select-destination(int);
+    callback gn-browse-folder();
+    callback gn-refresh-remote();
+    callback exists-resolve(int, bool);
+    callback queue-cancel-job(int);
+    callback queue-retry-job(int);
+    callback queue-cancel-all();
+    callback queue-clear-done();
+    callback filezilla-open-modal();
+    callback filezilla-browse();
+    callback filezilla-toggle-site(int);
+    callback filezilla-confirm();
+
     VerticalLayout {
         // Header bar
         Rectangle {
@@ -115,7 +189,6 @@ export component AppWindow inherits Window {
                 spacing: 20px;
                 alignment: space-between;
 
-                // Left: Brand + Tabs
                 HorizontalLayout {
                     spacing: 24px;
                     alignment: start;
@@ -172,7 +245,6 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                // Right: Status pills + clock
                 HorizontalLayout {
                     spacing: 10px;
                     alignment: end;
@@ -203,13 +275,11 @@ export component AppWindow inherits Window {
             }
         }
 
-        // Divider
         Rectangle {
             height: 1px;
             background: Theme.line;
         }
 
-        // Main content area
         Rectangle {
             vertical-stretch: 1;
             background: Theme.bg;
@@ -220,25 +290,101 @@ export component AppWindow inherits Window {
                 plex-configured: root.plex-configured;
                 sessions: root.sessions;
                 recent-items: root.recent-items;
+                download-jobs: root.queue-jobs;
                 plex-cpu: root.plex-cpu;
                 library-free: root.library-free;
                 open-get-new => { root.active-tab = 1; }
                 open-settings => { root.active-tab = 3; }
             }
 
-            if root.active-tab != 0: VerticalLayout {
+            if root.active-tab == 1: GetNewView {
+                width: 100%;
+                height: 100%;
+                site-label: root.gn-site-label;
+                site-detail: root.gn-site-detail;
+                site-configured: root.gn-site-configured;
+                roots: root.gn-roots;
+                breadcrumb: root.gn-breadcrumb;
+                can-go-up: root.gn-can-go-up;
+                search-query <=> root.gn-search-query;
+                newest-first <=> root.gn-newest-first;
+                hide-in-plex <=> root.gn-hide-in-plex;
+                loading: root.gn-loading;
+                error-banner: root.gn-error-banner;
+                entries: root.gn-entries;
+                selected-count: root.gn-selected-count;
+                selected-size: root.gn-selected-size;
+                dest-path: root.gn-dest-path;
+                destinations: root.gn-destinations;
+                queue-headline: root.gn-queue-headline;
+                queue-progress: root.gn-queue-progress;
+                queue-summary: root.gn-queue-summary;
+                queue-active: root.gn-queue-active;
+
+                select-root(i) => { root.gn-select-root(i); }
+                go-up => { root.gn-go-up(); }
+                search-changed(q) => { root.gn-search-changed(q); }
+                toggle-newest => { root.gn-toggle-newest(); }
+                toggle-hide-plex => { root.gn-toggle-hide-plex(); }
+                click-entry(i, c, s) => { root.gn-click-entry(i, c, s); }
+                double-click-entry(i) => { root.gn-double-click-entry(i); }
+                copy-selected => { root.gn-copy-selected(); }
+                select-destination(i) => { root.gn-select-destination(i); }
+                browse-folder => { root.gn-browse-folder(); }
+                open-queue => { root.queue-open = true; }
+                open-filezilla => { root.filezilla-open-modal(); }
+                refresh-remote => { root.gn-refresh-remote(); }
+            }
+
+            if root.active-tab >= 2: VerticalLayout {
                 padding: 24px;
                 alignment: center;
 
                 Text {
-                    text: root.active-tab == 1 ? "Get new content — coming in Phase 4"
-                        : root.active-tab == 2 ? "Library — coming in Phase 5"
-                        : "Settings — coming in Phase 5";
+                    text: root.active-tab == 2 ? "Library — coming in Phase 5" : "Settings — coming in Phase 5";
                     color: Theme.muted;
                     font-size: 14px;
                     horizontal-alignment: center;
                 }
             }
         }
+    }
+
+    ExistsDialog {
+        width: 100%;
+        height: 100%;
+        open: root.exists-open;
+        file-path: root.exists-path;
+        resolve(choice, apply_all) => {
+            root.exists-open = false;
+            root.exists-resolve(choice, apply_all);
+        }
+    }
+
+    QueueModal {
+        width: 100%;
+        height: 100%;
+        open: root.queue-open;
+        jobs: root.queue-jobs;
+        summary: root.queue-modal-summary;
+        close => { root.queue-open = false; }
+        cancel-job(id) => { root.queue-cancel-job(id); }
+        retry-job(id) => { root.queue-retry-job(id); }
+        cancel-all => { root.queue-cancel-all(); }
+        clear-done => { root.queue-clear-done(); }
+    }
+
+    FileZillaModal {
+        width: 100%;
+        height: 100%;
+        open: root.filezilla-open;
+        source-path: root.filezilla-source;
+        error-text: root.filezilla-error;
+        sites: root.filezilla-sites;
+        skipped: root.filezilla-skipped;
+        close => { root.filezilla-open = false; }
+        browse-file => { root.filezilla-browse(); }
+        toggle-site(i) => { root.filezilla-toggle-site(i); }
+        confirm-import => { root.filezilla-confirm(); }
     }
 }

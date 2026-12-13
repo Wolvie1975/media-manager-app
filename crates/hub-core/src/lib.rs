@@ -1,20 +1,24 @@
 //! Core state, configuration, pollers, "in Plex?" matching, and scan-after-copy orchestration.
 
 pub mod config;
+pub mod matcher;
 pub mod poller;
+pub mod scan;
 pub mod state;
 
 pub use config::{ConfigError, HubConfig, HubSecrets, LibraryMapping, PlexConfig};
 pub use ferry_core;
+pub use matcher::{InPlexStatus, ParsedName, PlexLibraryIndex, normalize_title, parse_remote_name};
 pub use plex;
 pub use poller::{PollerHandle, filter_last_seven_days, library_free_space, spawn_home_pollers};
+pub use scan::scan_after_copy;
 pub use state::{ActiveSession, HomeSnapshot, PlexStatus, RecentItem, SftpStatus};
 
 #[cfg(test)]
 mod tests {
     use std::path::Path;
 
-    use plex::{MediaExtra, MediaItem, MediaKind};
+    use plex::{EpisodeInfo, MediaExtra, MediaItem, MediaKind};
 
     use super::*;
 
@@ -40,10 +44,7 @@ mod tests {
             mapping.translate_path(Path::new("/mnt/media/movies")).as_deref(),
             Some("/data/movies")
         );
-        assert_eq!(
-            mapping.translate_path(Path::new("/mnt/other/file.mkv")),
-            None
-        );
+        assert_eq!(mapping.translate_path(Path::new("/mnt/other/file.mkv")), None);
     }
 
     #[test]
@@ -76,8 +77,58 @@ mod tests {
     #[test]
     fn computes_library_free_space_on_root() {
         let free = library_free_space(&[]);
-        if sysinfo::Disks::new_with_refreshed_list().is_ok_and(|d| !d.is_empty()) {
-            assert!(free.is_some());
-        }
+        assert!(free.is_some());
+    }
+
+    #[test]
+    fn matches_movies_shows_seasons_and_episodes() {
+        let mut index = PlexLibraryIndex::new();
+        index.insert_item(&MediaItem {
+            id: "10".to_owned(),
+            kind: MediaKind::Movie,
+            title: "Orbitfall".to_owned(),
+            subtitle: Some("2025".to_owned()),
+            episode_label: None,
+            duration_ms: None,
+            resume_ms: None,
+            poster: None,
+            summary: None,
+            extra: MediaExtra { year: Some(2025), ..Default::default() },
+        });
+        index.insert_item(&MediaItem {
+            id: "20".to_owned(),
+            kind: MediaKind::Series,
+            title: "Salt & Signal".to_owned(),
+            subtitle: Some("2024".to_owned()),
+            episode_label: None,
+            duration_ms: None,
+            resume_ms: None,
+            poster: None,
+            summary: None,
+            extra: MediaExtra { year: Some(2024), ..Default::default() },
+        });
+        index.insert_episodes(
+            "20",
+            &[EpisodeInfo {
+                rating_key: "201".to_owned(),
+                index: 5,
+                season_index: 1,
+                title: "Proofing".to_owned(),
+                summary: None,
+                duration_ms: None,
+                view_offset_ms: None,
+                view_count: 0,
+                thumb: None,
+            }],
+        );
+
+        assert_eq!(index.check("Orbitfall (2025)", None), InPlexStatus::InLibrary);
+        assert_eq!(index.check("Orbitfall.2025.2160p.WEB-DL.mkv", None), InPlexStatus::InLibrary);
+        assert_eq!(index.check("Orbitfall (2021)", None), InPlexStatus::NotInPlex);
+        assert_eq!(index.check("Salt & Signal (2024)", None), InPlexStatus::InLibrary);
+        assert_eq!(index.check("Season 01", Some("Salt & Signal (2024)")), InPlexStatus::InLibrary);
+        assert_eq!(index.check("Season 02", Some("Salt & Signal (2024)")), InPlexStatus::NotInPlex);
+        assert_eq!(index.check("Salt.and.Signal.S01E05.1080p.mkv", None), InPlexStatus::InLibrary);
+        assert_eq!(index.check("Salt.and.Signal.S01E06.1080p.mkv", None), InPlexStatus::NotInPlex);
     }
 }

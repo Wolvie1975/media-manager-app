@@ -1,4 +1,5 @@
 import { Theme } from "theme.slint";
+import { QueueJobRow } from "dialogs.slint";
 
 export struct SessionRow {
     title: string,
@@ -25,6 +26,7 @@ export struct RecentRow {
 export component HomeView inherits Rectangle {
     in property <[SessionRow]> sessions;
     in property <[RecentRow]> recent-items;
+    in property <[QueueJobRow]> download-jobs;
     in property <string> plex-cpu: "--";
     in property <string> library-free: "--";
     in property <bool> plex-configured: false;
@@ -465,7 +467,7 @@ export component HomeView inherits Rectangle {
                 }
             }
 
-            Rectangle {
+            if root.download-jobs.length == 0: Rectangle {
                 height: 84px;
                 background: Theme.panel;
                 border-radius: Theme.radius;
@@ -480,6 +482,54 @@ export component HomeView inherits Rectangle {
                         color: Theme.muted;
                         font-size: 13px;
                         vertical-alignment: center;
+                    }
+                }
+            }
+
+            for job in root.download-jobs: Rectangle {
+                height: 62px;
+                background: Theme.panel;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: Theme.line;
+
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 5px;
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text {
+                            text: job.name;
+                            color: Theme.text;
+                            font-size: 12px;
+                            font-weight: 600;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: job.status;
+                            color: job.done ? Theme.ok : (job.failed ? Theme.danger : Theme.accent);
+                            font-size: 11px;
+                            font-weight: 600;
+                        }
+                    }
+                    Rectangle {
+                        height: 4px;
+                        border-radius: 2px;
+                        background: Theme.track;
+                        Rectangle {
+                            x: 0;
+                            y: 0;
+                            height: 4px;
+                            width: parent.width * Math.clamp(job.progress, 0.0, 1.0);
+                            border-radius: 2px;
+                            background: job.done ? Theme.ok : (job.failed ? Theme.danger : Theme.accent);
+                        }
+                    }
+                    Text {
+                        text: job.detail;
+                        color: Theme.muted;
+                        font-size: 11px;
+                        overflow: elide;
                     }
                 }
             }

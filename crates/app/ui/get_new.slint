@@ -1,0 +1,681 @@
+import { Theme } from "theme.slint";
+
+export struct RootChip {
+    id: string,
+    label: string,
+    active: bool,
+}
+
+export struct RemoteRow {
+    name: string,
+    size-text: string,
+    added-text: string,
+    in-plex-text: string,
+    in-plex-state: int,  // 0: not in plex, 1: in library, 2: copying
+    is-dir: bool,
+    selected: bool,
+}
+
+export struct DestCard {
+    name: string,
+    path: string,
+    free-text: string,
+    used-ratio: float,
+    plex-badge: string,
+    watched: bool,
+    selected: bool,
+}
+
+export component GetNewView inherits Rectangle {
+    in property <string> site-label: "SFTP";
+    in property <string> site-detail: "SFTP · read-only";
+    in property <bool> site-configured: false;
+    in property <[RootChip]> roots;
+    in property <string> breadcrumb: "/";
+    in property <bool> can-go-up: false;
+    in-out property <string> search-query: "";
+    in-out property <bool> newest-first: true;
+    in-out property <bool> hide-in-plex: false;
+    in property <bool> loading: false;
+    in property <string> error-banner: "";
+    in property <[RemoteRow]> entries;
+    in property <int> selected-count: 0;
+    in property <string> selected-size: "0 B";
+
+    // Right pane: This computer
+    in property <string> dest-path: "";
+    in property <[DestCard]> destinations;
+
+    // Bottom-right queue summary
+    in property <string> queue-headline: "No active downloads";
+    in property <float> queue-progress: 0.0;
+    in property <string> queue-summary: "2 workers · resumes from .part · Plex scans when batch finishes";
+    in property <bool> queue-active: false;
+
+    callback select-root(int);
+    callback go-up();
+    callback search-changed(string);
+    callback toggle-newest();
+    callback toggle-hide-plex();
+    callback click-entry(int, bool, bool); // index, ctrl, shift
+    callback double-click-entry(int);
+    callback copy-selected();
+    callback select-destination(int);
+    callback browse-folder();
+    callback open-queue();
+    callback open-filezilla();
+    callback refresh-remote();
+
+    background: Theme.bg;
+
+    FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Return {
+                root.copy-selected();
+                return accept;
+            }
+            reject
+        }
+
+        HorizontalLayout {
+            padding: 20px;
+            spacing: 16px;
+
+            // Left pane: Remote SFTP browser
+            VerticalLayout {
+                width: 60%;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    height: 32px;
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Text {
+                            text: root.site-label;
+                            color: Theme.text;
+                            font-family: Theme.heading;
+                            font-size: 14px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: root.site-detail;
+                            color: Theme.muted;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        for r[idx] in root.roots: Rectangle {
+                            height: 28px;
+                            border-radius: 6px;
+                            background: r.active ? Theme.warm : Theme.panel;
+                            border-width: 1px;
+                            border-color: r.active ? Theme.accent : Theme.line;
+
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.select-root(idx); }
+                            }
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                Text {
+                                    text: r.label;
+                                    color: r.active ? Theme.accent : Theme.text;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            height: 28px;
+                            border-radius: 6px;
+                            background: Theme.panel;
+                            border-width: 1px;
+                            border-color: Theme.line;
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.refresh-remote(); }
+                            }
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                Text {
+                                    text: root.loading ? "Loading…" : "Refresh";
+                                    color: Theme.muted;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Search & filter bar
+                HorizontalLayout {
+                    spacing: 8px;
+                    height: 34px;
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        background: Theme.panel;
+                        border-radius: 6px;
+                        border-width: 1px;
+                        border-color: Theme.line;
+
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            TextInput {
+                                text <=> root.search-query;
+                                color: Theme.text;
+                                font-size: 13px;
+                                vertical-alignment: center;
+                                edited => { root.search-changed(self.text); }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        height: 34px;
+                        border-radius: 6px;
+                        background: root.newest-first ? Theme.panel : Theme.bg;
+                        border-width: 1px;
+                        border-color: root.newest-first ? Theme.line-strong : Theme.line;
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.toggle-newest(); }
+                        }
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            Text {
+                                text: "Newest first";
+                                color: Theme.text;
+                                font-size: 12px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        height: 34px;
+                        border-radius: 6px;
+                        background: root.hide-in-plex ? Theme.warm : Theme.panel;
+                        border-width: 1px;
+                        border-color: root.hide-in-plex ? Theme.accent : Theme.line;
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.toggle-hide-plex(); }
+                        }
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            Text {
+                                text: "Hide what Plex has";
+                                color: root.hide-in-plex ? Theme.accent : Theme.text;
+                                font-size: 12px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+
+                // Breadcrumb + Up
+                HorizontalLayout {
+                    spacing: 8px;
+                    height: 22px;
+
+                    if root.can-go-up: TouchArea {
+                        width: up-txt.preferred-width;
+                        mouse-cursor: pointer;
+                        clicked => { root.go-up(); }
+                        up-txt := Text {
+                            text: "← Up";
+                            color: Theme.accent;
+                            font-size: 12px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    Text {
+                        text: root.breadcrumb;
+                        color: Theme.muted;
+                        font-family: Theme.mono;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+
+                if root.error-banner != "": Rectangle {
+                    height: 36px;
+                    background: #361d1d;
+                    border-radius: 6px;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        Text {
+                            text: root.error-banner;
+                            color: Theme.danger;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                }
+
+                // Entries table
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: Theme.panel;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: Theme.line;
+                    clip: true;
+
+                    VerticalLayout {
+                        // Table header
+                        Rectangle {
+                            height: 34px;
+                            background: Theme.queue-bg;
+                            HorizontalLayout {
+                                padding-left: 14px;
+                                padding-right: 14px;
+                                Text { horizontal-stretch: 1; text: "Name"; color: Theme.muted; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                                Text { width: 88px; text: "Size"; color: Theme.muted; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                                Text { width: 92px; text: "Added"; color: Theme.muted; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                                Text { width: 96px; text: "In Plex?"; color: Theme.muted; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                            }
+                        }
+                        Rectangle { height: 1px; background: Theme.line; }
+
+                        if !root.site-configured: Rectangle {
+                            vertical-stretch: 1;
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 10px;
+                                Text {
+                                    text: "No SFTP site configured yet";
+                                    color: Theme.text;
+                                    font-size: 14px;
+                                    font-weight: 600;
+                                    horizontal-alignment: center;
+                                }
+                                Text {
+                                    text: "Import your sites from FileZilla or add one in Settings.";
+                                    color: Theme.muted;
+                                    font-size: 12px;
+                                    horizontal-alignment: center;
+                                }
+                                HorizontalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        height: 32px;
+                                        border-radius: 6px;
+                                        background: Theme.accent;
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { root.open-filezilla(); }
+                                        }
+                                        HorizontalLayout {
+                                            padding-left: 16px;
+                                            padding-right: 16px;
+                                            Text {
+                                                text: "Import FileZilla sites…";
+                                                color: Theme.accent-ink;
+                                                font-size: 12px;
+                                                font-weight: 700;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if root.site-configured: Flickable {
+                            vertical-stretch: 1;
+                            content-height: rows-col.preferred-height;
+
+                            rows-col := VerticalLayout {
+                                for entry[idx] in root.entries: Rectangle {
+                                    height: 38px;
+                                    background: entry.selected ? Theme.warm : transparent;
+                                    border-width: entry.selected ? 1px : 0px;
+                                    border-color: Theme.accent;
+
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            root.click-entry(idx, false, false);
+                                        }
+                                        double-clicked => {
+                                            root.double-click-entry(idx);
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        padding-left: 14px;
+                                        padding-right: 14px;
+                                        spacing: 8px;
+
+                                        HorizontalLayout {
+                                            horizontal-stretch: 1;
+                                            spacing: 10px;
+
+                                            Rectangle {
+                                                width: 15px;
+                                                height: 15px;
+                                                y: 11.5px;
+                                                border-radius: 4px;
+                                                background: entry.selected ? Theme.accent : Theme.bg;
+                                                border-width: 1px;
+                                                border-color: entry.selected ? Theme.accent : Theme.line-strong;
+                                            }
+
+                                            Text {
+                                                text: entry.is-dir ? "📁 " + entry.name : entry.name;
+                                                color: Theme.text;
+                                                font-size: 13px;
+                                                vertical-alignment: center;
+                                                overflow: elide;
+                                            }
+                                        }
+
+                                        Text {
+                                            width: 88px;
+                                            text: entry.size-text;
+                                            color: Theme.muted;
+                                            font-size: 12px;
+                                            vertical-alignment: center;
+                                        }
+                                        Text {
+                                            width: 92px;
+                                            text: entry.added-text;
+                                            color: Theme.muted;
+                                            font-size: 12px;
+                                            vertical-alignment: center;
+                                        }
+                                        Text {
+                                            width: 96px;
+                                            text: entry.in-plex-text;
+                                            color: entry.in-plex-state == 2 ? Theme.accent
+                                                : entry.in-plex-state == 0 ? Theme.accent
+                                                : Theme.muted;
+                                            font-size: 12px;
+                                            font-weight: entry.in-plex-state == 1 ? 400 : 600;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Center Copy strip
+            VerticalLayout {
+                width: 82px;
+                alignment: center;
+                spacing: 8px;
+
+                Rectangle {
+                    width: 48px;
+                    height: 48px;
+                    x: (parent.width - self.width) / 2;
+                    border-radius: 10px;
+                    background: root.selected-count > 0 ? Theme.accent : Theme.panel;
+                    border-width: root.selected-count > 0 ? 0px : 1px;
+                    border-color: Theme.line-strong;
+
+                    TouchArea {
+                        mouse-cursor: root.selected-count > 0 ? pointer : default;
+                        clicked => {
+                            if root.selected-count > 0 {
+                                root.copy-selected();
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: "→";
+                        color: root.selected-count > 0 ? Theme.accent-ink : Theme.muted;
+                        font-size: 20px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Text {
+                    text: root.selected-count + " selected";
+                    color: Theme.text;
+                    font-size: 11px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: root.selected-size;
+                    color: Theme.muted;
+                    font-size: 11px;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: "Copy, Enter\nor double-\nclick";
+                    color: Theme.muted;
+                    font-size: 10px;
+                    horizontal-alignment: center;
+                }
+            }
+
+            // Right pane: This computer + Queue
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    height: 24px;
+                    Text {
+                        text: "THIS COMPUTER";
+                        color: Theme.text;
+                        font-family: Theme.heading;
+                        font-size: 14px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        TouchArea {
+                            width: fz-btn.preferred-width;
+                            mouse-cursor: pointer;
+                            clicked => { root.open-filezilla(); }
+                            fz-btn := Text {
+                                text: "FileZilla import";
+                                color: Theme.muted;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                            }
+                        }
+                        TouchArea {
+                            width: br-btn.preferred-width;
+                            mouse-cursor: pointer;
+                            clicked => { root.browse-folder(); }
+                            br-btn := Text {
+                                text: "Open folder…";
+                                color: Theme.accent;
+                                font-size: 12px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    text: "Copying into " + root.dest-path + " · pick a library or open any folder";
+                    color: Theme.muted;
+                    font-size: 12px;
+                    overflow: elide;
+                }
+
+                Flickable {
+                    vertical-stretch: 1;
+                    content-height: dest-col.preferred-height;
+
+                    dest-col := VerticalLayout {
+                        spacing: 10px;
+
+                        for dest[idx] in root.destinations: Rectangle {
+                            height: 76px;
+                            background: Theme.panel;
+                            border-radius: Theme.radius;
+                            border-width: 1px;
+                            border-color: dest.selected ? Theme.accent : Theme.line;
+
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.select-destination(idx); }
+                            }
+
+                            HorizontalLayout {
+                                padding: 14px;
+                                spacing: 14px;
+
+                                // Disk usage indicator bar/ring
+                                Rectangle {
+                                    width: 44px;
+                                    height: 44px;
+                                    border-radius: 22px;
+                                    background: Theme.track;
+                                    border-width: 4px;
+                                    border-color: dest.used-ratio >= 0.85 ? Theme.danger : Theme.accent;
+                                }
+
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 2px;
+                                    alignment: center;
+                                    Text {
+                                        text: dest.name;
+                                        color: Theme.text;
+                                        font-size: 13px;
+                                        font-weight: 700;
+                                    }
+                                    Text {
+                                        text: dest.path;
+                                        color: Theme.muted;
+                                        font-family: Theme.mono;
+                                        font-size: 11px;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: dest.free-text;
+                                        color: Theme.muted;
+                                        font-size: 11px;
+                                    }
+                                }
+
+                                Rectangle {
+                                    height: 22px;
+                                    y: 13px;
+                                    border-radius: 4px;
+                                    background: dest.watched ? Theme.track : Theme.bg;
+                                    border-width: 1px;
+                                    border-color: Theme.line;
+
+                                    HorizontalLayout {
+                                        padding-left: 8px;
+                                        padding-right: 8px;
+                                        Text {
+                                            text: dest.plex-badge;
+                                            color: dest.watched ? Theme.text : Theme.muted;
+                                            font-size: 11px;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Bottom-right Queue summary card
+                Rectangle {
+                    height: 92px;
+                    background: Theme.panel;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: Theme.line;
+
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 7px;
+
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Text {
+                                text: "Queue";
+                                color: Theme.text;
+                                font-size: 13px;
+                                font-weight: 700;
+                            }
+                            TouchArea {
+                                width: see-all.preferred-width;
+                                mouse-cursor: pointer;
+                                clicked => { root.open-queue(); }
+                                see-all := Text {
+                                    text: "See all";
+                                    color: Theme.accent;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: root.queue-headline;
+                            color: Theme.muted;
+                            font-size: 11px;
+                            overflow: elide;
+                        }
+
+                        Rectangle {
+                            height: 4px;
+                            border-radius: 2px;
+                            background: Theme.track;
+                            Rectangle {
+                                x: 0;
+                                y: 0;
+                                height: 4px;
+                                width: parent.width * Math.clamp(root.queue-progress, 0.0, 1.0);
+                                border-radius: 2px;
+                                background: Theme.accent;
+                            }
+                        }
+
+                        Text {
+                            text: root.queue-summary;
+                            color: Theme.muted;
+                            font-size: 10px;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

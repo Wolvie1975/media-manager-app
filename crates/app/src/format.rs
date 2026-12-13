@@ -62,6 +62,30 @@ pub fn format_free_bytes(bytes: u64) -> String {
     }
 }
 
+/// Format byte size cleanly (`14.1 GB`, `820 MB`, `42 KB`, `0 B`).
+pub fn format_bytes(bytes: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut val = bytes as f64;
+    let mut idx = 0;
+    while val >= 1000.0 && idx + 1 < UNITS.len() {
+        val /= 1000.0;
+        idx += 1;
+    }
+    if idx == 0 {
+        format!("{bytes} B")
+    } else {
+        format!("{val:.1} {}", UNITS[idx])
+    }
+}
+
+/// Format transfer speed (`42.1 MB/s`).
+pub fn format_speed(bytes_per_sec: u64) -> String {
+    if bytes_per_sec == 0 {
+        return String::new();
+    }
+    format!("{}/s", format_bytes(bytes_per_sec))
+}
+
 /// Format a Unix timestamp relative to today (`today`, `yesterday`, or weekday).
 pub fn format_added_at(ts: Option<i64>) -> String {
     let Some(ts) = ts else {

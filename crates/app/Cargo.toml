@@ -8,11 +8,14 @@ repository.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+directories.workspace = true
 ferry-core.workspace = true
+fs4.workspace = true
 hub-core = { path = "../hub-core" }
 image.workspace = true
 jiff.workspace = true
 plex = { path = "../plex" }
+rfd.workspace = true
 slint.workspace = true
 tokio.workspace = true
 tracing.workspace = true
