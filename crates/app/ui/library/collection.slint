@@ -105,15 +105,17 @@ export component CollectionDetailView inherits Rectangle {
 
                     HorizontalLayout {
                         spacing: 10px;
+                        alignment: start;
                         Text { text: root.title; color: Theme.text; font-family: Theme.heading; font-size: 20px; font-weight: 700; vertical-alignment: center; }
                         if root.smart: Rectangle {
                             height: 20px;
+                            width: smart-txt.preferred-width + 16px;
                             y: 3px;
                             border-radius: 4px;
                             background: Theme.warm;
                             border-width: 1px;
                             border-color: Theme.accent;
-                            HorizontalLayout { padding-left: 8px; padding-right: 8px; Text { text: "SMART"; color: Theme.accent; font-size: 10px; font-weight: 700; vertical-alignment: center; } }
+                            smart-txt := Text { text: "SMART"; color: Theme.accent; font-size: 10px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
                         }
                     }
 
@@ -205,12 +207,13 @@ export component CollectionDetailView inherits Rectangle {
                 spacing: 16px;
                 for row-idx in [0, 1, 2, 3, 4, 5, 6, 7]: HorizontalLayout {
                     spacing: 14px;
+                    alignment: start;
                     visible: row-idx * 6 < root.items.length;
 
                     for col-idx in [0, 1, 2, 3, 4, 5]: PosterCard {
                         horizontal-stretch: 1;
-                        preferred-width: 0;
-                        card-height: 205px;
+                        preferred-width: 165px;
+                        max-width: 185px;
                         opacity: (row-idx * 6 + col-idx < root.items.length) ? 1.0 : 0.0;
                         item: root.items[Math.min(row-idx * 6 + col-idx, Math.max(0, root.items.length - 1))];
                         clicked(id) => {

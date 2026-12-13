@@ -16,13 +16,13 @@ export struct PosterCardData {
 
 export component PosterCard inherits VerticalLayout {
     in property <PosterCardData> item;
-    in property <length> card-height: 196px;
+    in property <length> card-height: 0px;
     callback clicked(string);
 
     spacing: 5px;
 
     Rectangle {
-        height: root.card-height;
+        height: root.card-height > 0px ? root.card-height : self.width * 1.5;
         border-radius: Theme.radius;
         background: item.tint;
         clip: true;
