@@ -5,6 +5,7 @@ export component ArtworkDialog inherits Rectangle {
     in property <bool> open: false;
     in-out property <bool> is-backdrop: false;
     in property <[PosterOptionRow]> options;
+    in property <string> status: "";
     in-out property <string> url-input: "";
 
     callback close();
@@ -81,19 +82,31 @@ export component ArtworkDialog inherits Rectangle {
                 }
             }
 
-            Flickable {
+            if root.options.length == 0 && root.status != "": Rectangle {
+                vertical-stretch: 1;
+                Text {
+                    text: root.status;
+                    color: Theme.muted;
+                    font-size: 13px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+
+            if root.options.length > 0: Flickable {
                 vertical-stretch: 1;
                 content-height: art-col.preferred-height;
 
                 art-col := VerticalLayout {
                     spacing: 10px;
-                    for row-idx in [0, 1, 2]: HorizontalLayout {
+                    for row-idx in [0, 1, 2, 3, 4, 5]: HorizontalLayout {
                         spacing: 10px;
                         visible: row-idx * 4 < root.options.length;
                         for col-idx in [0, 1, 2, 3]: Rectangle {
                             horizontal-stretch: 1;
                             preferred-width: 0;
-                            height: root.is-backdrop ? 110px : 170px;
+                            height: root.is-backdrop ? self.width * 0.5625 : self.width * 1.5;
                             border-radius: 6px;
                             background: Theme.queue-bg;
                             border-width: 2px;
@@ -112,6 +125,14 @@ export component ArtworkDialog inherits Rectangle {
                             }
 
                             if opt.has-thumb: Image { source: opt.thumb; width: 100%; height: 100%; image-fit: cover; }
+                            if !opt.has-thumb: Text {
+                                text: opt.provider != "" ? opt.provider : "Preview unavailable";
+                                color: Theme.muted;
+                                font-size: 11px;
+                                wrap: word-wrap;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
                         }
                     }
                 }

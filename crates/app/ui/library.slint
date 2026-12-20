@@ -319,7 +319,7 @@ export component LibraryView inherits Rectangle {
                             property <LibraryItemRow> item: root.items[item-idx];
 
                             Rectangle {
-                                height: 162px;
+                                height: self.width * 1.5;
                                 border-radius: Theme.radius;
                                 background: item.tint;
                                 border-width: item.selected ? 2px : 0px;
@@ -608,7 +608,7 @@ export component PosterPickerModal inherits Rectangle {
                         for col-idx in [0, 1, 2, 3]: Rectangle {
                             horizontal-stretch: 1;
                             preferred-width: 0;
-                            height: 170px;
+                            height: self.width * 1.5;
                             border-radius: 6px;
                             background: Theme.queue-bg;
                             border-width: 2px;

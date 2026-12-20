@@ -68,9 +68,9 @@ export component MediaShelf inherits VerticalLayout {
     }
 
     flick := Flickable {
-        height: 246px;
+        height: 256px;
         content-width: shelf-row.preferred-width;
-        content-height: 246px;
+        content-height: 256px;
 
         shelf-row := HorizontalLayout {
             spacing: 14px;
@@ -78,7 +78,7 @@ export component MediaShelf inherits VerticalLayout {
 
             for item in root.items: PosterCard {
                 width: 136px;
-                card-height: 196px;
+                card-height: 204px;
                 item: item;
                 clicked(id) => { root.card-clicked(id); }
             }

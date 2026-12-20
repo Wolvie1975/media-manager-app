@@ -62,11 +62,17 @@ pub fn load_overview(
     client: PlexClient,
     section_key: String,
     is_tv: bool,
+    seq: u64,
     app: &AppWindow,
     ui_weak: Weak<AppWindow>,
 ) {
     app.set_ov_loading(true);
     app.set_ov_is_tv(is_tv);
+    let empty = || ModelRc::new(VecModel::from(Vec::<PosterCardData>::new()));
+    app.set_ov_continue(empty());
+    app.set_ov_added_week(empty());
+    app.set_ov_recently_released(empty());
+    app.set_ov_start_watching(empty());
 
     runtime.spawn(async move {
         let now_secs = jiff::Timestamp::now().as_second();
@@ -85,36 +91,56 @@ pub fn load_overview(
             Vec::new()
         };
 
-        let mut posters = HashMap::new();
+        // Fetch unique posters concurrently (up to 8 in flight).
+        let sem = Arc::new(tokio::sync::Semaphore::new(8));
+        let mut set = tokio::task::JoinSet::new();
+        let mut seen = std::collections::HashSet::new();
         for item in on_deck
             .iter()
             .chain(added.iter())
             .chain(released.iter())
             .chain(start_watching.iter())
         {
-            if !posters.contains_key(&item.id)
-                && let Some(path) = &item.poster
-                && let Ok(bytes) = client.poster(path, 260).await
+            if seen.insert(item.id.clone())
+                && let Some(path) = item.poster.clone()
             {
-                posters.insert(item.id.clone(), bytes);
+                let c = client.clone();
+                let k = item.id.clone();
+                let s = sem.clone();
+                set.spawn(async move {
+                    let _p = s.acquire().await.ok()?;
+                    let bytes = c.poster(&path, 260).await.ok()?;
+                    Some((k, bytes))
+                });
+            }
+        }
+        let mut posters = HashMap::new();
+        while let Some(res) = set.join_next().await {
+            if let Ok(Some((k, bytes))) = res {
+                posters.insert(k, bytes);
             }
         }
 
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(app) = ui_weak.upgrade() {
-                app.set_ov_loading(false);
-                let map_shelf = |items: &[MediaItem]| -> ModelRc<PosterCardData> {
-                    let rows: Vec<PosterCardData> = items
-                        .iter()
-                        .enumerate()
-                        .map(|(i, item)| to_poster_card(item, &posters, i))
-                        .collect();
-                    ModelRc::new(VecModel::from(rows))
-                };
-                app.set_ov_continue(map_shelf(&on_deck));
-                app.set_ov_added_week(map_shelf(&added));
-                app.set_ov_recently_released(map_shelf(&released));
-                app.set_ov_start_watching(map_shelf(&start_watching));
+                crate::with_library(|c| {
+                    if c.overview_seq != seq {
+                        return;
+                    }
+                    app.set_ov_loading(false);
+                    let map_shelf = |items: &[MediaItem]| -> ModelRc<PosterCardData> {
+                        let rows: Vec<PosterCardData> = items
+                            .iter()
+                            .enumerate()
+                            .map(|(i, item)| to_poster_card(item, &posters, i))
+                            .collect();
+                        ModelRc::new(VecModel::from(rows))
+                    };
+                    app.set_ov_continue(map_shelf(&on_deck));
+                    app.set_ov_added_week(map_shelf(&added));
+                    app.set_ov_recently_released(map_shelf(&released));
+                    app.set_ov_start_watching(map_shelf(&start_watching));
+                });
             }
         });
     });

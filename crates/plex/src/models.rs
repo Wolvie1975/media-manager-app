@@ -104,6 +104,7 @@ pub struct MediaExtra {
     pub collections: Vec<String>,
     pub moods: Vec<String>,
     pub locked_fields: Vec<String>,
+    pub grandparent_rating_key: Option<String>,
 }
 
 /// One movie, show, or episode from Plex.

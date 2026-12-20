@@ -299,6 +299,7 @@ pub fn open_artwork_dialog(
     app.set_art_is_backdrop(is_backdrop);
     app.set_art_url_input("".into());
     app.set_art_options(ModelRc::new(VecModel::from(Vec::<PosterOptionRow>::new())));
+    app.set_art_status("Loading artwork from Plex…".into());
     app.set_art_open(true);
 
     load_artwork_choices(runtime, client, rating_key, is_backdrop, ui_weak);
@@ -311,23 +312,70 @@ pub fn load_artwork_choices(
     is_backdrop: bool,
     ui_weak: Weak<AppWindow>,
 ) {
+    let ui_status = ui_weak.clone();
+    let _ = slint::invoke_from_event_loop(move || {
+        if let Some(app) = ui_status.upgrade() {
+            app.set_art_options(ModelRc::new(VecModel::from(Vec::<PosterOptionRow>::new())));
+            app.set_art_status("Loading artwork from Plex…".into());
+        }
+    });
+
     runtime.spawn(async move {
         let admin = client.admin();
-        let choices = if is_backdrop {
-            admin.backs(&rating_key).await.unwrap_or_default()
+        let choices_res = if is_backdrop {
+            admin.backs(&rating_key).await
         } else {
-            admin.posters(&rating_key).await.unwrap_or_default()
+            admin.posters(&rating_key).await
         };
-        let mut rows = Vec::new();
-        for ch in choices.into_iter().take(12) {
-            let bytes = admin.artwork_thumbnail(&ch.key, is_backdrop).await.ok();
-            rows.push((ch, bytes));
+        let choices = match choices_res {
+            Ok(list) => list,
+            Err(err) => {
+                tracing::warn!(%rating_key, is_backdrop, %err, "failed to load artwork choices from Plex");
+                let msg = format!("Could not load artwork from Plex: {err}");
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = ui_weak.upgrade() {
+                        app.set_art_status(msg.into());
+                    }
+                });
+                return;
+            }
+        };
+
+        if choices.is_empty() {
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(app) = ui_weak.upgrade() {
+                    app.set_art_status("No alternative artwork found in Plex.".into());
+                }
+            });
+            return;
         }
+
+        let capped: Vec<_> = choices.into_iter().take(24).collect();
+        let sem = Arc::new(tokio::sync::Semaphore::new(8));
+        let mut set = tokio::task::JoinSet::new();
+        for (idx, ch) in capped.into_iter().enumerate() {
+            let client = client.clone();
+            let sem = sem.clone();
+            set.spawn(async move {
+                let _permit = sem.acquire_owned().await.ok();
+                let thumb_url = ch.thumb.as_deref().unwrap_or(&ch.key);
+                let bytes = client.admin().artwork_thumbnail(thumb_url, is_backdrop).await.ok();
+                (idx, ch, bytes)
+            });
+        }
+        let mut indexed = Vec::new();
+        while let Some(res) = set.join_next().await {
+            if let Ok(item) = res {
+                indexed.push(item);
+            }
+        }
+        indexed.sort_by_key(|(idx, _, _)| *idx);
+
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(app) = ui_weak.upgrade() {
-                let ui_rows: Vec<PosterOptionRow> = rows
+                let ui_rows: Vec<PosterOptionRow> = indexed
                     .into_iter()
-                    .map(|(ch, bytes)| {
+                    .map(|(_, ch, bytes)| {
                         let img = bytes.as_deref().and_then(format::decode_slint_image);
                         PosterOptionRow {
                             key: ch.key.into(),
@@ -338,6 +386,7 @@ pub fn load_artwork_choices(
                         }
                     })
                     .collect();
+                app.set_art_status("".into());
                 app.set_art_options(ModelRc::new(VecModel::from(ui_rows)));
             }
         });

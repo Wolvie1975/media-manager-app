@@ -40,6 +40,7 @@ pub struct LibraryController {
     pub filtered_section_indices: Vec<usize>,
     pub selected_filtered_idx: usize,
     pub browse: BrowseState,
+    pub overview_seq: u64,
 
     // PR 2-4: Collections, Detail, Edit, Smart Builder
     pub collections: CollectionsState,
@@ -50,12 +51,6 @@ pub struct LibraryController {
 
 impl LibraryController {
     pub fn new(runtime: Arc<Runtime>, hub_config: Arc<RwLock<HubConfig>>) -> Self {
-        let initial_tab = hub_config
-            .read()
-            .ok()
-            .and_then(|c| c.last_library_tab)
-            .map(|t| t as i32)
-            .unwrap_or(0);
         Self {
             runtime,
             hub_config,
@@ -66,11 +61,12 @@ impl LibraryController {
             posters: HashMap::new(),
             selected_idx: None,
             selected_detail: None,
-            subtab: initial_tab,
+            subtab: 0,
             segment: 0,
             filtered_section_indices: Vec::new(),
             selected_filtered_idx: 0,
             browse: BrowseState::default(),
+            overview_seq: 0,
             collections: CollectionsState::default(),
             detail: DetailState::default(),
             edit: EditState::default(),
@@ -95,6 +91,8 @@ impl LibraryController {
         let Some(client) = self.client() else {
             return;
         };
+        app.set_lib_subtab(self.subtab);
+        app.set_lib_segment(self.segment);
         app.set_lib_loading(true);
         self.runtime.spawn(async move {
             let admin = client.admin();
@@ -164,12 +162,16 @@ impl LibraryController {
         match self.segment {
             0 => {
                 if let (Some(client), Some(sec)) = (self.client(), self.active_section().cloned()) {
+                    self.overview_seq = self.overview_seq.wrapping_add(1);
+                    let seq = self.overview_seq;
                     let is_tv = sec.kind == "show";
-                    overview::load_overview(&self.runtime, client, sec.key, is_tv, app, ui_weak);
+                    overview::load_overview(&self.runtime, client, sec.key, is_tv, seq, app, ui_weak);
                 }
             }
             1 => {
                 if let (Some(client), Some(sec)) = (self.client(), self.active_section().cloned()) {
+                    self.browse.load_seq = self.browse.load_seq.wrapping_add(1);
+                    let seq = self.browse.load_seq;
                     browse::load_browse(
                         &self.runtime,
                         client,
@@ -180,6 +182,7 @@ impl LibraryController {
                         self.browse.shuffle_seed,
                         0,
                         false,
+                        seq,
                         app,
                         ui_weak,
                     );
@@ -191,6 +194,8 @@ impl LibraryController {
 
     pub fn set_subtab(&mut self, tab: i32, app: &AppWindow, ui_weak: Weak<AppWindow>) {
         self.subtab = tab;
+        self.overview_seq = self.overview_seq.wrapping_add(1);
+        self.browse.load_seq = self.browse.load_seq.wrapping_add(1);
         self.collections.load_seq = self.collections.load_seq.wrapping_add(1);
         app.set_lib_detail_mode(0);
         if let Ok(mut cfg) = self.hub_config.write() {
@@ -204,6 +209,8 @@ impl LibraryController {
 
     pub fn set_segment(&mut self, seg: i32, app: &AppWindow, ui_weak: Weak<AppWindow>) {
         self.segment = seg;
+        self.overview_seq = self.overview_seq.wrapping_add(1);
+        self.browse.load_seq = self.browse.load_seq.wrapping_add(1);
         self.collections.load_seq = self.collections.load_seq.wrapping_add(1);
         app.set_lib_detail_mode(0);
         self.load_active_view(app, ui_weak);
@@ -482,6 +489,8 @@ impl LibraryController {
 
     pub fn browse_load_more(&mut self, app: &AppWindow, ui_weak: Weak<AppWindow>) {
         if let (Some(client), Some(sec)) = (self.client(), self.active_section().cloned()) {
+            self.browse.load_seq = self.browse.load_seq.wrapping_add(1);
+            let seq = self.browse.load_seq;
             let start = self.browse.items.len() as u32;
             browse::load_browse(
                 &self.runtime,
@@ -493,6 +502,7 @@ impl LibraryController {
                 self.browse.shuffle_seed,
                 start,
                 true,
+                seq,
                 app,
                 ui_weak,
             );
@@ -839,16 +849,31 @@ impl LibraryController {
         self.runtime.spawn(async move {
             let admin = client.admin();
             let choices = admin.posters(&item.id).await.unwrap_or_default();
-            let mut rows = Vec::new();
-            for ch in choices.into_iter().take(12) {
-                let bytes = admin.artwork_thumbnail(&ch.key, false).await.ok();
-                rows.push((ch, bytes));
+            let capped: Vec<_> = choices.into_iter().take(24).collect();
+            let sem = Arc::new(tokio::sync::Semaphore::new(8));
+            let mut set = tokio::task::JoinSet::new();
+            for (idx, ch) in capped.into_iter().enumerate() {
+                let client = client.clone();
+                let sem = sem.clone();
+                set.spawn(async move {
+                    let _permit = sem.acquire_owned().await.ok();
+                    let thumb_url = ch.thumb.as_deref().unwrap_or(&ch.key);
+                    let bytes = client.admin().artwork_thumbnail(thumb_url, false).await.ok();
+                    (idx, ch, bytes)
+                });
             }
+            let mut indexed = Vec::new();
+            while let Some(res) = set.join_next().await {
+                if let Ok(item) = res {
+                    indexed.push(item);
+                }
+            }
+            indexed.sort_by_key(|(idx, _, _)| *idx);
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(app) = ui_weak.upgrade() {
-                    let ui_rows: Vec<PosterOptionRow> = rows
+                    let ui_rows: Vec<PosterOptionRow> = indexed
                         .into_iter()
-                        .map(|(ch, bytes)| {
+                        .map(|(_, ch, bytes)| {
                             let img = bytes.as_deref().and_then(format::decode_slint_image);
                             PosterOptionRow {
                                 key: ch.key.into(),
