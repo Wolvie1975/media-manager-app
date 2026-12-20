@@ -2,6 +2,7 @@ import { Theme } from "theme.slint";
 import { QueueJobRow } from "dialogs.slint";
 
 export struct SessionRow {
+    id: string,
     title: string,
     meta: string,
     user: string,
@@ -15,6 +16,7 @@ export struct SessionRow {
 }
 
 export struct RecentRow {
+    id: string,
     title: string,
     meta: string,
     via-hub: bool,
@@ -30,9 +32,14 @@ export component HomeView inherits Rectangle {
     in property <string> plex-cpu: "--";
     in property <string> library-free: "--";
     in property <bool> plex-configured: false;
+    in property <bool> site-configured: false;
+    in property <bool> site-connected: false;
 
     callback open-get-new();
     callback open-settings();
+    callback disconnect-remote();
+    callback connect-remote();
+    callback open-item(string);
 
     background: Theme.bg;
 
@@ -113,10 +120,19 @@ export component HomeView inherits Rectangle {
 
             for s in root.sessions: Rectangle {
                 height: 124px;
-                background: Theme.panel;
+                background: s-ta.has-hover ? Theme.file-tint : Theme.panel;
                 border-radius: Theme.radius;
                 border-width: 1px;
-                border-color: Theme.line;
+                border-color: s-ta.has-hover ? Theme.line-strong : Theme.line;
+
+                s-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        if s.id != "" {
+                            root.open-item(s.id);
+                        }
+                    }
+                }
 
                 HorizontalLayout {
                     padding: 12px;
@@ -367,15 +383,18 @@ export component HomeView inherits Rectangle {
                             horizontal-stretch: 1;
                             preferred-width: 0;
                             spacing: 6px;
-                            opacity: (row-idx * 4 + col-idx < root.recent-items.length) ? 1.0 : 0.0;
+                            property <bool> has-item: row-idx * 4 + col-idx < root.recent-items.length;
+                            opacity: has-item ? 1.0 : 0.0;
 
                             property <RecentRow> item: root.recent-items[Math.min(row-idx * 4 + col-idx, Math.max(0, root.recent-items.length - 1))];
 
                             Rectangle {
-                                height: 152px;
+                                height: self.width * 1.5;
                                 border-radius: Theme.radius;
                                 background: item.tint;
                                 clip: true;
+                                border-width: r-ta.has-hover && has-item ? 1px : 0px;
+                                border-color: Theme.accent;
 
                                 if item.has-poster: Image {
                                     source: item.poster;
@@ -411,6 +430,16 @@ export component HomeView inherits Rectangle {
                                         letter-spacing: 0.5px;
                                         horizontal-alignment: center;
                                         vertical-alignment: center;
+                                    }
+                                }
+
+                                r-ta := TouchArea {
+                                    enabled: has-item;
+                                    mouse-cursor: has-item ? pointer : default;
+                                    clicked => {
+                                        if item.id != "" {
+                                            root.open-item(item.id);
+                                        }
                                     }
                                 }
                             }
@@ -452,17 +481,53 @@ export component HomeView inherits Rectangle {
                     vertical-alignment: center;
                 }
 
-                TouchArea {
-                    width: get-new-label.preferred-width;
-                    mouse-cursor: pointer;
-                    clicked => { root.open-get-new(); }
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: end;
 
-                    get-new-label := Text {
-                        text: "+ Get new content";
-                        color: Theme.accent;
-                        font-size: 12px;
-                        font-weight: 600;
-                        vertical-alignment: center;
+                    if root.site-configured: Rectangle {
+                        height: 22px;
+                        border-radius: 5px;
+                        background: root.site-connected ? #361d1d : Theme.panel;
+                        border-width: 1px;
+                        border-color: root.site-connected ? Theme.danger : Theme.line-strong;
+
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                if root.site-connected {
+                                    root.disconnect-remote();
+                                } else {
+                                    root.connect-remote();
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            padding-left: 9px;
+                            padding-right: 9px;
+                            Text {
+                                text: root.site-connected ? "Disconnect" : "Connect";
+                                color: root.site-connected ? Theme.danger : Theme.text;
+                                font-size: 11px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    TouchArea {
+                        width: get-new-label.preferred-width;
+                        mouse-cursor: pointer;
+                        clicked => { root.open-get-new(); }
+
+                        get-new-label := Text {
+                            text: "+ Get new content";
+                            color: Theme.accent;
+                            font-size: 12px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
                     }
                 }
             }

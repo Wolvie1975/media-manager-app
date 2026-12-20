@@ -39,17 +39,29 @@ pub fn open_item_detail(
     ui_weak: Weak<AppWindow>,
 ) {
     runtime.spawn(async move {
-        let Ok(Some(item)) = client.item(&rating_key).await else {
+        let Ok(Some(initial_item)) = client.item(&rating_key).await else {
             return;
         };
+
+        // If the user clicked an episode card (e.g. Continue Watching or Added This Week),
+        // open its parent TV show detail page so all seasons and episodes are shown.
+        let (target_key, item) = if initial_item.kind == MediaKind::Episode
+            && let Some(show_key) = initial_item.extra.grandparent_rating_key.clone()
+            && let Ok(Some(show_item)) = client.item(&show_key).await
+        {
+            (show_key, show_item)
+        } else {
+            (rating_key, initial_item)
+        };
+
         let poster_bytes = match &item.poster {
             Some(p) => client.poster(p, 340).await.ok(),
             None => None,
         };
-        let extras = client.extras(&rating_key).await.unwrap_or_default();
+        let extras = client.extras(&target_key).await.unwrap_or_default();
 
         if item.kind == MediaKind::Series {
-            let seasons = client.show_seasons(&rating_key).await.unwrap_or_default();
+            let seasons = client.show_seasons(&target_key).await.unwrap_or_default();
             let first_episodes = if let Some(s) = seasons.first() {
                 client.season_episodes(&s.rating_key).await.unwrap_or_default()
             } else {
@@ -67,7 +79,7 @@ pub fn open_item_detail(
                 }
             });
         } else {
-            let detail = client.movie_detail(&rating_key).await.ok();
+            let detail = client.movie_detail(&target_key).await.ok();
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(app) = ui_weak.upgrade() {
                     crate::with_library(|c| {

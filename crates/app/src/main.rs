@@ -429,31 +429,43 @@ fn wire_library_and_settings_callbacks(
     let w = ui.as_weak();
     ui.on_det_select_season(move |idx| {
         let w = w.clone();
+        let mut ctx = None;
         with_library(|c| {
             if let Some(client) = c.client() {
-                library::detail::select_season(&c.runtime, client, idx as usize, w);
+                ctx = Some((c.runtime.clone(), client));
             }
         });
+        if let Some((rt, client)) = ctx {
+            library::detail::select_season(&rt, client, idx as usize, w);
+        }
     });
 
     let w = ui.as_weak();
     ui.on_det_toggle_episode_watched(move |idx| {
         let w = w.clone();
+        let mut ctx = None;
         with_library(|c| {
             if let Some(client) = c.client() {
-                library::detail::toggle_episode_watched(&c.runtime, client, idx as usize, w);
+                ctx = Some((c.runtime.clone(), client));
             }
         });
+        if let Some((rt, client)) = ctx {
+            library::detail::toggle_episode_watched(&rt, client, idx as usize, w);
+        }
     });
 
     let w = ui.as_weak();
     ui.on_det_toggle_season_watched(move || {
         let w = w.clone();
+        let mut ctx = None;
         with_library(|c| {
             if let Some(client) = c.client() {
-                library::detail::toggle_season_watched(&c.runtime, client, w);
+                ctx = Some((c.runtime.clone(), client));
             }
         });
+        if let Some((rt, client)) = ctx {
+            library::detail::toggle_season_watched(&rt, client, w);
+        }
     });
 
     // Edit details modal
@@ -1347,6 +1359,7 @@ fn apply_snapshot(app: &AppWindow, snap: &HomeSnapshot) {
             };
             let decoded = active.poster_bytes.as_deref().and_then(format::decode_slint_image);
             SessionRow {
+                id: s.item.id.clone().into(),
                 title: s.item.title.clone().into(),
                 meta: meta.into(),
                 user: s.user.clone().unwrap_or_default().into(),
@@ -1382,6 +1395,7 @@ fn apply_snapshot(app: &AppWindow, snap: &HomeSnapshot) {
             };
             let decoded = recent.poster_bytes.as_deref().and_then(format::decode_slint_image);
             RecentRow {
+                id: recent.item.id.clone().into(),
                 title: recent.item.title.clone().into(),
                 meta: format!("{kind_label} · {detail}").into(),
                 via_hub: recent.via_hub,

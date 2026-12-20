@@ -177,6 +177,7 @@ pub(crate) struct Metadata {
     pub title_sort: Option<String>,
     pub original_title: Option<String>,
     pub grandparent_title: Option<String>,
+    pub grandparent_rating_key: Option<String>,
     pub parent_index: Option<u32>,
     pub index: Option<u32>,
     pub year: Option<u32>,
@@ -370,6 +371,7 @@ impl Metadata {
             collections: self.collection.into_iter().map(|c| c.tag).filter(|s| !s.is_empty()).collect(),
             moods: self.mood.into_iter().map(|m| m.tag).filter(|s| !s.is_empty()).collect(),
             locked_fields: self.field.into_iter().filter(|f| f.locked).map(|f| f.name).collect(),
+            grandparent_rating_key: self.grandparent_rating_key.filter(|s| !s.is_empty()),
         };
         Some(MediaItem {
             id: self.rating_key,

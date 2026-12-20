@@ -24,6 +24,7 @@ pub struct BrowseState {
     pub items: Vec<MediaItem>,
     pub posters: HashMap<String, Vec<u8>>,
     pub can_load_more: bool,
+    pub load_seq: u64,
 }
 
 impl Default for BrowseState {
@@ -38,6 +39,7 @@ impl Default for BrowseState {
             items: Vec::new(),
             posters: HashMap::new(),
             can_load_more: false,
+            load_seq: 0,
         }
     }
 }
@@ -52,12 +54,16 @@ pub fn load_browse(
     seed: u64,
     start: u32,
     append: bool,
+    seq: u64,
     app: &AppWindow,
     ui_weak: Weak<AppWindow>,
 ) {
     app.set_br_loading(true);
     app.set_br_sort_label(sort.label().into());
     app.set_br_is_all(letter.is_none());
+    if !append {
+        app.set_br_items(ModelRc::new(VecModel::from(Vec::<PosterCardData>::new())));
+    }
 
     runtime.spawn(async move {
         let counts = client
@@ -91,18 +97,34 @@ pub fn load_browse(
             (out, false)
         };
 
-        let mut new_posters = HashMap::new();
+        // Fetch posters concurrently (up to 8 in flight).
+        let sem = Arc::new(tokio::sync::Semaphore::new(8));
+        let mut set = tokio::task::JoinSet::new();
         for item in &fetched {
-            if let Some(path) = &item.poster
-                && let Ok(bytes) = client.poster(path, 260).await
-            {
-                new_posters.insert(item.id.clone(), bytes);
+            if let Some(path) = item.poster.clone() {
+                let c = client.clone();
+                let k = item.id.clone();
+                let s = sem.clone();
+                set.spawn(async move {
+                    let _p = s.acquire().await.ok()?;
+                    let bytes = c.poster(&path, 260).await.ok()?;
+                    Some((k, bytes))
+                });
+            }
+        }
+        let mut new_posters = HashMap::new();
+        while let Some(res) = set.join_next().await {
+            if let Ok(Some((k, bytes))) = res {
+                new_posters.insert(k, bytes);
             }
         }
 
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(app) = ui_weak.upgrade() {
                 crate::with_library(|c| {
+                    if c.browse.load_seq != seq {
+                        return;
+                    }
                     app.set_br_loading(false);
                     c.browse.total_count = total_section;
                     c.browse.letter_counts = counts;

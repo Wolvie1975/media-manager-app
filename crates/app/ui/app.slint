@@ -306,6 +306,7 @@ export component AppWindow inherits Window {
     in-out property <bool> art-open: false;
     in-out property <bool> art-is-backdrop: false;
     in property <[PosterOptionRow]> art-options;
+    in property <string> art-status: "";
     in-out property <string> art-url-input: "";
 
     in-out property <bool> sb-open: false;
@@ -570,6 +571,8 @@ export component AppWindow inherits Window {
                 width: 100%;
                 height: 100%;
                 plex-configured: root.plex-configured;
+                site-configured: root.gn-site-configured;
+                site-connected: root.gn-site-connected;
                 sessions: root.sessions;
                 recent-items: root.recent-items;
                 download-jobs: root.queue-jobs;
@@ -577,6 +580,13 @@ export component AppWindow inherits Window {
                 library-free: root.library-free;
                 open-get-new => { root.active-tab = 1; root.tab-changed(1); }
                 open-settings => { root.active-tab = 3; root.tab-changed(3); }
+                disconnect-remote => { root.gn-disconnect-remote(); }
+                connect-remote => { root.gn-connect-remote(); }
+                open-item(id) => {
+                    root.active-tab = 2;
+                    root.tab-changed(2);
+                    root.lib-card-clicked(id);
+                }
             }
 
             if root.active-tab == 1: GetNewView {
@@ -939,6 +949,7 @@ export component AppWindow inherits Window {
         open: root.art-open;
         is-backdrop <=> root.art-is-backdrop;
         options: root.art-options;
+        status: root.art-status;
         url-input <=> root.art-url-input;
         close => { root.art-open = false; }
         switch-mode(b) => { root.art-switch-mode(b); }
