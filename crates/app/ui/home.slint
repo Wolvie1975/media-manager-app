@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { QueueJobRow } from "dialogs.slint";
+import { ActionBtn, QueueJobRow } from "dialogs.slint";
 
 export struct SessionRow {
     id: string,
@@ -29,6 +29,7 @@ export component HomeView inherits Rectangle {
     in property <[SessionRow]> sessions;
     in property <[RecentRow]> recent-items;
     in property <[QueueJobRow]> download-jobs;
+    in property <int> finished-downloads;
     in property <string> plex-cpu: "--";
     in property <string> library-free: "--";
     in property <bool> plex-configured: false;
@@ -36,6 +37,7 @@ export component HomeView inherits Rectangle {
     in property <bool> site-connected: false;
 
     callback open-get-new();
+    callback clear-downloads();
     callback open-settings();
     callback disconnect-remote();
     callback connect-remote();
@@ -529,6 +531,20 @@ export component HomeView inherits Rectangle {
                             vertical-alignment: center;
                         }
                     }
+                }
+            }
+
+            if root.finished-downloads > 0: HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: root.finished-downloads + " finished";
+                    color: Theme.muted;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                }
+                ActionBtn {
+                    label: "Clear Downloads";
+                    clicked => { root.clear-downloads(); }
                 }
             }
 

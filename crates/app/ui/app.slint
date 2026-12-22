@@ -342,6 +342,7 @@ export component AppWindow inherits Window {
     in property <string> exists-path: "";
     in-out property <bool> queue-open: false;
     in property <[QueueJobRow]> queue-jobs;
+    in property <int> finished-downloads;
     in property <string> queue-modal-summary: "";
     in-out property <bool> filezilla-open: false;
     in property <string> filezilla-source: "";
@@ -576,6 +577,8 @@ export component AppWindow inherits Window {
                 sessions: root.sessions;
                 recent-items: root.recent-items;
                 download-jobs: root.queue-jobs;
+                finished-downloads: root.finished-downloads;
+                clear-downloads => { root.queue-clear-done(); }
                 plex-cpu: root.plex-cpu;
                 library-free: root.library-free;
                 open-get-new => { root.active-tab = 1; root.tab-changed(1); }

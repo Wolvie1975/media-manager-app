@@ -555,6 +555,7 @@ impl DownloadController {
         app.set_queue_jobs(ModelRc::new(VecModel::from(rows)));
 
         let active_count = self.queue.iter().filter(|q| q.active).count();
+        app.set_finished_downloads((self.queue.len() - active_count) as i32);
         if let Some(current) = self.queue.iter().find(|q| q.active && q.status == "Downloading") {
             let pct = match current.total_bytes {
                 Some(t) if t > 0 => (current.done_bytes as f32 / t as f32).clamp(0.0, 1.0),

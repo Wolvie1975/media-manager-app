@@ -31,7 +31,7 @@ export struct PlexSectionOption {
     kind: string,
 }
 
-component ActionBtn inherits Rectangle {
+export component ActionBtn inherits Rectangle {
     in property <string> label;
     in property <bool> primary: false;
     callback clicked();
