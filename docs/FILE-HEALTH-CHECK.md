@@ -76,6 +76,10 @@ Each has a default, which is what gets built unless you change it here.
 
 **The example to solve:** in December 2026 a lot of Christmas titles spun, including *A Charlie Brown Christmas* and *Bad Santa*, mostly away from home. Several failing together suggests something they share, such as the drive, the format, the subtitles or where they came from, rather than separate damaged files. That's a guess until they're checked. It's also why each result shows those details and can be copied, so two titles can be compared.
 
+Jason's screenshot of *A Charlie Brown Christmas* shows it stuck at 0:00 with no error text, labelled **480p MPEG4** video and **AC3 stereo** audio. MPEG4 here is the older format used by DivX and Xvid files. Many players can't play it directly, so Plex has to convert it. At 480p that's light work, so a conversion that fails is more likely than one that's slow.
+
+**Leading suspect, not confirmed:** hardware acceleration. People on the Plex forum report the same kind of file [spinning and then failing](https://forums.plex.tv/t/hardware-transcode-of-avi-files-failing/469733) or [not playing](https://forums.plex.tv/t/i-cant-play-xvid-avi-with-hardware-transcoding-on-any-idea-how-to-fix-that/583155) with it on, and playing with it off. *Bad Santa*'s format isn't known yet.
+
 **Still unknown:** the wording of the transcoder error, which device and quality setting is used away from home, and whether those streams go through Plex Relay.
 
 ## What Check does
@@ -129,13 +133,14 @@ Plex's apps often show only "Conversion failed", or just spin. Show the most spe
 | `Permission denied` | Plex can't write to its conversion folder, or can't use the graphics hardware |
 | `could not set executable bit`, `Decoder install failed`, `failed to extract zip` | Plex couldn't install a decoder. Check that its config folder allows running programs |
 | `EAE timeout` | Plex's Dolby audio decoder isn't running. Titles with Dolby Digital Plus or TrueHD audio are affected |
-| A `vaapi`, `qsv` or `nvenc` error | The graphics hardware failed. Try with hardware acceleration off |
+| `No support for codec mpeg4`, `Failed setup for format vaapi` | The graphics hardware can't read this older format. Turn off hardware acceleration in Plex to compare, or replace the file with an H.264 version |
+| Any other `vaapi`, `qsv` or `nvenc` error | The graphics hardware failed. Try with hardware acceleration off |
 | `Invalid data found when processing input` | The file or a subtitle file is damaged. Look at the file tests |
 | Anything else | Show the line as it is |
 
 - The log file holds tokens and addresses. Keep it in memory, never save it, and remove tokens and IP addresses from anything shown or copied.
 - If the log can't be read, say so and show what else is known.
-- The first row and the last two are common ffmpeg messages. The decoder and `EAE` rows come from Plex forum reports. **Verify live** against the real error.
+- The rest are common ffmpeg and system messages. The decoder, `EAE` and `mpeg4` rows come from Plex forum reports. **Verify live** against the real error.
 - **Is it this title or every title?** If the test fails, offer **Try another title**, which runs the same test on one you pick. If both fail, the server's converter is the problem, not the file.
 
 ### 3. At home: can Plex reach the file?
@@ -160,6 +165,7 @@ Plex's apps often show only "Conversion failed", or just spin. Show the most spe
 
 These are shown as notes, never as faults, because it depends on the device:
 
+- MPEG-4 (DivX or Xvid), MPEG-2 or VC-1 video, or an AVI file. These are older formats that many players need converted
 - HEVC, AV1, 10-bit, HDR or Dolby Vision video, with the resolution and bitrate
 - DTS or TrueHD audio
 - picture-based subtitles (PGS or VOBSUB), which often make Plex convert the whole video
