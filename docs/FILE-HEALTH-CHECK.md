@@ -31,6 +31,7 @@ A spinning stream with no error has several possible causes, and a damaged file 
 | Cause | How Check looks for it | What it would say |
 | --- | --- | --- |
 | Plex's converter fails | Runs a real conversion and reads Plex's error | "Plex couldn't convert this: no space left in its conversion folder." |
+| The player accepts the file but can't play it | Watches whether a direct play stream moves past 0:00 | "Plex is sending the original file, but the player isn't starting. Try a lower quality, so Plex converts it." |
 | Plex is converting the video too slowly | Reads the live stream's conversion speed | "Plex is converting this for Living Room TV at 0.6x. It needs at least 1x to keep up." |
 | Plex takes too long to start converting | Times the first piece of video in the away test | "Away from home, the first video took 14 seconds to arrive." |
 | The stream is going through Plex Relay | Reads the live stream's connection | "This stream is going through Plex Relay, which is limited to 2 Mbps." |
@@ -48,6 +49,7 @@ The last one is worked out by ruling the others out, so it is worded as a sugges
 Plex's API lets the app say a stream is for a remote connection (`location=wan`) and set a bitrate limit, so the app can ask for the same kind of conversion while you're at home.
 
 - **It can show** what Plex decides to convert, how long the first video takes to arrive, and whether the conversion keeps ahead of playback.
+- **It always asks for a conversion,** so it can pass on a title that sticks when the player asks for the original. Checking while it spins is the only way to see that.
 - **It can't show** your real upload speed, the connection where you are, Plex Relay, or how your phone or TV behaves. A pass means "it's probably not the conversion", not "it will play away from home".
 - **Away doesn't always mean converting.** Plex can send the original file to a remote device if the quality setting, the server's limit and the connection allow it. It converts when one of those is too low, or when the device can't play the format.
 
@@ -82,9 +84,12 @@ Jason's screenshot of *A Charlie Brown Christmas* shows it stuck at 0:00 with no
 
 **Working:** a newer movie played in the same phone app, so the trouble seems tied to certain files. It isn't known whether Plex had to convert that movie.
 
-**Found on 2026-12-23:** Plex is missing a decoder. Its log shows *Bad Santa*, an ordinary H.264 and AAC file, failing to convert away from home with `Unknown decoder 'aac'` and `Decoder not found`. Plex could open the file, and there is plenty of disk space. *A Charlie Brown Christmas* probably fails the same way, but its log lines haven't been seen yet. The likely repair is making Plex download its decoders again. It hasn't been tried yet.
+**Found on 2026-12-23, from Plex's log.** These are two different problems:
 
-So the file was fine, and the file tests alone would have passed it. Only the away test, with Plex's own error, would have found this.
+1. *A Charlie Brown Christmas* (XviD video and AC3 audio in an AVI) **never gets converted**. The phone app said it could play the file, Plex answered "Direct play OK" both at home and away, and the player then stuck at 0:00. Being away isn't the cause for this title. Jason has 738 AVI files, so others may do the same.
+2. *Bad Santa* (H.264 and AAC in an MP4) **failed to convert** on 22 December in a stream limited to 1.5 Mbps, with `Unknown decoder 'aac'` and `Decoder not found`. After Plex's `Codecs` folder was reset it played on the phone, but the log shows no conversion since then, so it was most likely sent as it is. Whether converting works again isn't known yet.
+
+The file tests would probably have passed both titles, and a server-side test alone would have passed the first. That's why the check has to watch whether the stream really moves.
 
 **Still unknown:** which device and quality setting is used away from home, and whether those streams go through Plex Relay.
 
@@ -97,8 +102,9 @@ This goes first, so the file tests don't slow down the stream being looked at.
 1. Look in `/status/sessions` for this title. For an episode, match the episode, not the show.
 2. If it's there, read it every 3 seconds for 15 seconds, and show the device, the player state, and whether video, audio and subtitles are each played as they are or converted.
 3. If Plex is converting, show the speed and whether the graphics hardware is used. Call it too slow only if the speed stays under 1.0 and Plex hasn't paused the conversion itself (`throttled`).
-4. Show whether the stream is local or remote, its bandwidth, and whether it goes through Plex Relay, when Plex reports them.
-5. If it isn't there, say so, and suggest starting the title and pressing **Check again** while it spins.
+4. **Watch the position.** If Plex is sending the original file and the position hasn't moved in the 15 seconds, while the player says it's playing or buffering, report that the player accepted the file but isn't starting. Don't report it for a paused stream. If the disk or Plex was slow to deliver the file, report that instead.
+5. Show whether the stream is local or remote, its bandwidth, and whether it goes through Plex Relay, when Plex reports them.
+6. If it isn't there, say so, and suggest starting the title and pressing **Check again** while it spins.
 
 **Verify live:** what Plex reports while a stream is spinning. The field names come from python-plexapi 4.18.3. No live server was used.
 
@@ -174,7 +180,7 @@ Plex's apps often show only "Conversion failed", or just spin. Show the most spe
 
 These are shown as notes, never as faults, because it depends on the device:
 
-- MPEG-4 (DivX or Xvid), MPEG-2 or VC-1 video, or an AVI file. These are older formats that many players need converted
+- MPEG-4 (DivX or Xvid), MPEG-2 or VC-1 video, or an AVI file. These are older formats. Many players need them converted, and some say they can play them and then stick. For these, never give a plain pass. Say "Plex can read this file, but your player may not be able to play it", and suggest a lower quality
 - HEVC, AV1, 10-bit, HDR or Dolby Vision video, with the resolution and bitrate
 - DTS or TrueHD audio
 - picture-based subtitles (PGS or VOBSUB), which often make Plex convert the whole video
@@ -264,7 +270,7 @@ If a file is missing, look at its mapped folder first. If that is missing, unrea
 
 - **Paths:** with and without a Plex prefix, a trailing slash, `movies` against `movies-4k`, nested mappings, and `..`.
 - **`judge_file`:** every row in the damage table, long audio, no stated length, a missing decoder, and a zero exit code with errors.
-- **`judge_stream`:** speed under 1.0, under 1.0 but throttled, one slow reading among fast ones, nothing converted, and no stream.
+- **`judge_stream`:** speed under 1.0, under 1.0 but throttled, one slow reading among fast ones, nothing converted, no stream, a direct play stream stuck at 0:00, the same but paused, and one that starts late.
 - **`judge_remote`:** fast, borderline, slow, a late first piece, nothing arriving, a refusal, and a title too short to give 60 seconds.
 - **Transcoder errors:** each row in the error table, the real *Bad Santa* lines, a log with bytes that aren't text, an unknown error, no log access, and a check that tokens and addresses are removed.
 - **Away test:** a mock server that serves pieces slowly, quickly or never. Check that stop is called once, for the right session, after success, failure and cancel.
