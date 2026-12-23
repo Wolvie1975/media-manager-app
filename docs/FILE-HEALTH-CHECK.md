@@ -78,7 +78,11 @@ Each has a default, which is what gets built unless you change it here.
 
 Jason's screenshot of *A Charlie Brown Christmas* shows it stuck at 0:00 with no error text, labelled **480p MPEG4** video and **AC3 stereo** audio. MPEG4 here is the older format used by DivX and Xvid files. Many players can't play it directly, so Plex has to convert it. At 480p that's light work, so a conversion that fails is more likely than one that's slow.
 
-**Leading suspect, not confirmed:** hardware acceleration. People on the Plex forum report the same kind of file [spinning and then failing](https://forums.plex.tv/t/hardware-transcode-of-avi-files-failing/469733) or [not playing](https://forums.plex.tv/t/i-cant-play-xvid-avi-with-hardware-transcoding-on-any-idea-how-to-fix-that/583155) with it on, and playing with it off. *Bad Santa*'s format isn't known yet.
+**Ruled out:** hardware acceleration. Forum reports describe the same kind of file failing with it on, but it was already off in Plex when this title failed.
+
+**Working:** a newer movie played in the same phone app, so the trouble seems tied to certain files. It isn't known whether Plex had to convert that movie.
+
+**Next to check:** free space and permissions for Plex's conversion folder, which is in its default location, and Plex's log for this title. *Bad Santa*'s format isn't known yet.
 
 **Still unknown:** the wording of the transcoder error, which device and quality setting is used away from home, and whether those streams go through Plex Relay.
 
