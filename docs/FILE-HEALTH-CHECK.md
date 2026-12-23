@@ -86,8 +86,8 @@ Jason's screenshot of *A Charlie Brown Christmas* shows it stuck at 0:00 with no
 
 **Found on 2026-12-23, from Plex's log.** These are two different problems:
 
-1. *A Charlie Brown Christmas* (XviD video and AC3 audio in an AVI) **never gets converted**. The phone app said it could play the file, Plex answered "Direct play OK" both at home and away, and the player then stuck at 0:00. Being away isn't the cause for this title. Jason has 738 AVI files, so others may do the same.
-2. *Bad Santa* (H.264 and AAC in an MP4) **failed to convert** on 22 December in a stream limited to 1.5 Mbps, with `Unknown decoder 'aac'` and `Decoder not found`. After Plex's `Codecs` folder was reset it played on the phone, but the log shows no conversion since then, so it was most likely sent as it is. Whether converting works again isn't known yet.
+1. *A Charlie Brown Christmas* (XviD video and AC3 audio in an AVI) **never gets converted**. The phone app said it could play the file, Plex answered "Direct play OK" both at home and away, and the player then stuck at 0:00. Being away isn't the cause for this title. At a low quality setting, which makes Plex convert it, it played on the same phone. Jason has 738 AVI files, so others may do the same.
+2. *Bad Santa* (H.264 and AAC in an MP4) **failed to convert** on 22 December in a stream limited to 1.5 Mbps, with `Unknown decoder 'aac'` and `Decoder not found`. After Plex's `Codecs` folder was reset it played on the phone, but the log shows no conversion since then, so it was most likely sent as it is. Converting has since worked for *A Charlie Brown Christmas*, but AAC audio hasn't been retested.
 
 The file tests would probably have passed both titles, and a server-side test alone would have passed the first. That's why the check has to watch whether the stream really moves.
 
