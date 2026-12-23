@@ -82,9 +82,11 @@ Jason's screenshot of *A Charlie Brown Christmas* shows it stuck at 0:00 with no
 
 **Working:** a newer movie played in the same phone app, so the trouble seems tied to certain files. It isn't known whether Plex had to convert that movie.
 
-**Next to check:** free space and permissions for Plex's conversion folder, which is in its default location, and Plex's log for this title. *Bad Santa*'s format isn't known yet.
+**Found on 2026-12-23:** Plex is missing a decoder. Its log shows *Bad Santa*, an ordinary H.264 and AAC file, failing to convert away from home with `Unknown decoder 'aac'` and `Decoder not found`. Plex could open the file, and there is plenty of disk space. *A Charlie Brown Christmas* probably fails the same way, but its log lines haven't been seen yet. The likely repair is making Plex download its decoders again. It hasn't been tried yet.
 
-**Still unknown:** the wording of the transcoder error, which device and quality setting is used away from home, and whether those streams go through Plex Relay.
+So the file was fine, and the file tests alone would have passed it. Only the away test, with Plex's own error, would have found this.
+
+**Still unknown:** which device and quality setting is used away from home, and whether those streams go through Plex Relay.
 
 ## What Check does
 
@@ -135,6 +137,7 @@ Plex's apps often show only "Conversion failed", or just spin. Show the most spe
 | --- | --- |
 | `No space left on device` | The conversion folder is full. Free up space on its drive |
 | `Permission denied` | Plex can't write to its conversion folder, or can't use the graphics hardware |
+| `Unknown decoder`, `Decoder not found` | Plex is missing a decoder it needs, and names it. The file is probably fine. Make Plex download its decoders again: stop Plex, rename its `Codecs` folder, start Plex |
 | `could not set executable bit`, `Decoder install failed`, `failed to extract zip` | Plex couldn't install a decoder. Check that its config folder allows running programs |
 | `EAE timeout` | Plex's Dolby audio decoder isn't running. Titles with Dolby Digital Plus or TrueHD audio are affected |
 | `No support for codec mpeg4`, `Failed setup for format vaapi` | The graphics hardware can't read this older format. Turn off hardware acceleration in Plex to compare, or replace the file with an H.264 version |
@@ -143,8 +146,10 @@ Plex's apps often show only "Conversion failed", or just spin. Show the most spe
 | Anything else | Show the line as it is |
 
 - The log file holds tokens and addresses. Keep it in memory, never save it, and remove tokens and IP addresses from anything shown or copied.
+- Read the log as bytes. Jason's contains some that aren't text, which made a plain text search stop early.
+- Look for the cause above the last line. The final message is often only "The transcoder process crashed", while the reason is a few lines earlier.
 - If the log can't be read, say so and show what else is known.
-- The rest are common ffmpeg and system messages. The decoder, `EAE` and `mpeg4` rows come from Plex forum reports. **Verify live** against the real error.
+- The rest are common ffmpeg and system messages. `Unknown decoder` was seen on Jason's server. The other decoder, `EAE` and `mpeg4` rows come from Plex forum reports. **Verify live** against the real error.
 - **Is it this title or every title?** If the test fails, offer **Try another title**, which runs the same test on one you pick. If both fail, the server's converter is the problem, not the file.
 
 ### 3. At home: can Plex reach the file?
@@ -261,7 +266,7 @@ If a file is missing, look at its mapped folder first. If that is missing, unrea
 - **`judge_file`:** every row in the damage table, long audio, no stated length, a missing decoder, and a zero exit code with errors.
 - **`judge_stream`:** speed under 1.0, under 1.0 but throttled, one slow reading among fast ones, nothing converted, and no stream.
 - **`judge_remote`:** fast, borderline, slow, a late first piece, nothing arriving, a refusal, and a title too short to give 60 seconds.
-- **Transcoder errors:** each row in the error table, an unknown error, no log access, and a check that tokens and addresses are removed.
+- **Transcoder errors:** each row in the error table, the real *Bad Santa* lines, a log with bytes that aren't text, an unknown error, no log access, and a check that tokens and addresses are removed.
 - **Away test:** a mock server that serves pieces slowly, quickly or never. Check that stop is called once, for the right session, after success, failure and cancel.
 - **Real files:** make a short clip with ffmpeg during the test, then damage it as in the table above. Skip these with a clear message if ffmpeg isn't installed.
 - **Plex:** a mock server with a title with two versions, `exists`/`accessible` present, false and absent, a server that ignores `Range`, and a live stream with and without a `TranscodeSession`.
